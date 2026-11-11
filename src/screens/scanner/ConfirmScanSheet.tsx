@@ -73,6 +73,9 @@ export const ConfirmScanSheet: React.FC = () => {
   const cleanLotNumber = extractPoOrLotFromScan(rawLotNumber);
 
   const user = useAuthStore((s) => s.user);
+  const isGate = user?.role === 'gate' || user?.baseRole === 'gate';
+  const isStore = user?.role === 'store' || user?.baseRole === 'store';
+  const isSupervisor = user?.role === 'supervisor' || user?.baseRole === 'supervisor';
   const recordGateScan = useTrackingStore((s) => s.recordGateScan);
   const recordStoreScan = useTrackingStore((s) => s.recordStoreScan);
   const recordSupervisorReceipt = useTrackingStore((s) => s.recordSupervisorReceipt);
@@ -87,8 +90,14 @@ export const ConfirmScanSheet: React.FC = () => {
   const [lotExists, setLotExists] = useState(false);
   const [materialName, setMaterialName] = useState('');
   const [selectedStatus, setSelectedStatus] = useState<ScanStatus>('pending');
-  const [inspectorName, setInspectorName] = useState(user?.name || 'Gate Officer');
+  const [inspectorName, setInspectorName] = useState(user?.name || '');
   const [scanTime] = useState(new Date());
+
+  useEffect(() => {
+    if (user?.name && !inspectorName) {
+      setInspectorName(user.name);
+    }
+  }, [user?.name]);
 
   // Auto-fetched PO / RGP expected specifications from Railway MySQL
   const [expectedQty, setExpectedQty] = useState<string>('1');
@@ -203,7 +212,7 @@ export const ConfirmScanSheet: React.FC = () => {
       const isGate = user?.role === 'gate' || user?.baseRole === 'gate';
       const isStore = user?.role === 'store' || user?.baseRole === 'store';
       const isSupervisor = user?.role === 'supervisor' || user?.baseRole === 'supervisor';
-      const finalInspector = inspectorName.trim() || user?.name || (isStore ? 'Store Manager' : (isSupervisor ? 'Supervisor' : 'Gate Officer'));
+      const finalInspector = inspectorName.trim() || user?.name || (isStore ? 'Store Manager' : (isSupervisor ? 'Supervisor' : (isGate ? 'Gate Officer' : 'Officer')));
       const formattedTiming = formatDateSafe(scanTime, 'MMM d, yyyy h:mm a');
 
       // Determine final verified quantity string
@@ -247,7 +256,9 @@ export const ConfirmScanSheet: React.FC = () => {
         scanNote += ` | ${note.trim()}`;
       }
 
-      const effectiveStatus: ScanStatus = selectedStatus === 'completed' ? 'completed' : 'pending';
+      const effectiveStatus: ScanStatus = isGate
+        ? (selectedStatus === 'completed' ? 'completed' : 'pending')
+        : (lookupResult?.gateInwardScan?.status === 'pending' || lookupResult?.currentStage === 'PARTIAL_RECEIVED' ? 'pending' : 'completed');
       const isPartial = effectiveStatus === 'pending';
 
       let stagePrefix = '';
@@ -396,8 +407,6 @@ export const ConfirmScanSheet: React.FC = () => {
         : `Scan logged successfully${offlineSuffix}`;
 
       showToast({ message: successMsg, type: 'success' });
-
-      showToast({ message: successMsg, type: 'success' });
       navigation.goBack();
     } catch (err) {
       const msg = getErrorMessage(err, 'Failed to save scan');
@@ -490,56 +499,153 @@ export const ConfirmScanSheet: React.FC = () => {
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={styles.scrollContent}
           >
-            {/* Document Identifier & Verification */}
-            {lookupResult?.vendor ? (
-              <View style={{ marginBottom: 12, padding: 10, borderRadius: 8, backgroundColor: isDark ? '#1E293B' : '#F1F5F9' }}>
-                <Text style={{ fontSize: 12, color: colors.textSecondary }}>
-                  🏢 Vendor: <Text style={{ color: colors.text, fontWeight: '700' }}>{lookupResult.vendor}</Text>
+            <Card variant="subtle" padding={14} style={styles.lotBox}>
+              <View style={styles.lotHeader}>
+                <Ionicons name="barcode-outline" size={20} color={colors.primary} />
+                <Text
+                  style={[
+                    styles.lotLabel,
+                    {
+                      color: colors.textSecondary,
+                      fontSize: typography.fontSize.xs,
+                      fontFamily: typography.fontFamily.medium,
+                    },
+                  ]}
+                >
+                  MATERIAL IDENTIFIERS
                 </Text>
-                {lookupResult.date ? (
-                  <Text style={{ fontSize: 11, color: colors.textSecondary, marginTop: 2 }}>
-                    📅 Date: {formatDateSafe(lookupResult.date, 'MMM d, yyyy')}
-                  </Text>
-                ) : null}
-              </View>
-            ) : null}
-              <Card variant="subtle" padding={14} style={styles.lotBox}>
-                <View style={styles.lotHeader}>
-                  <Ionicons name="barcode-outline" size={20} color={colors.primary} />
-                  <Text
-                    style={[
-                      styles.lotLabel,
-                      {
-                        color: colors.textSecondary,
-                        fontSize: typography.fontSize.xs,
-                        fontFamily: typography.fontFamily.medium,
-                      },
-                    ]}
-                  >
-                    MATERIAL IDENTIFIERS
-                  </Text>
-                  {lotExists ? (
-                    <View style={styles.existingBadge}>
-                      <Text style={styles.existingBadgeText}>Verified Catalog</Text>
-                    </View>
-                  ) : (
-                    <View style={[styles.existingBadge, styles.newBadge]}>
-                      <Text style={[styles.existingBadgeText, styles.newBadgeText]}>
-                        New Lot
-                      </Text>
-                    </View>
-                  )}
-                </View>
-
-                <View style={styles.badgeRow}>
-                  <View style={[styles.idBadge, { borderColor: colors.primary }]}>
-                    <Text style={[styles.idBadgeLabel, { color: colors.primary }]}>LOT NUMBER</Text>
-                    <Text style={[styles.idBadgeVal, { color: colors.text }]}>
-                      {cleanLotNumber}
+                {lotExists ? (
+                  <View style={styles.existingBadge}>
+                    <Text style={styles.existingBadgeText}>Verified Catalog</Text>
+                  </View>
+                ) : (
+                  <View style={[styles.existingBadge, styles.newBadge]}>
+                    <Text style={[styles.existingBadgeText, styles.newBadgeText]}>
+                      New Lot
                     </Text>
                   </View>
+                )}
+              </View>
+
+              <View style={styles.badgeRow}>
+                <View style={[styles.idBadge, { borderColor: colors.primary }]}>
+                  <Text style={[styles.idBadgeLabel, { color: colors.primary }]}>LOT NUMBER</Text>
+                  <Text style={[styles.idBadgeVal, { color: colors.text }]}>
+                    {cleanLotNumber}
+                  </Text>
                 </View>
-              </Card>
+              </View>
+            </Card>
+
+            {/* ORDER & MATERIAL DETAILS CARD (e.g. Adidas Label, Vendor, Expected Qty) */}
+            {lookupResult && lookupResult.exists && (
+              <View
+                style={[
+                  styles.orderDetailsCard,
+                  {
+                    backgroundColor: isDark ? '#1E293B' : '#F8FAFC',
+                    borderColor: isDark ? '#334155' : '#E2E8F0',
+                  },
+                ]}
+              >
+                <View style={styles.orderDetailsHeader}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <Ionicons name="bag-check-outline" size={18} color={colors.primary} />
+                    <Text style={[styles.orderDetailsTitle, { color: colors.text }]}>
+                      Order & Material Details
+                    </Text>
+                  </View>
+                  {(lookupResult.vendor || lookupResult.supervisorDetails?.brand) ? (
+                    <View
+                      style={[
+                        styles.vendorBadge,
+                        {
+                          backgroundColor: isDark ? 'rgba(37, 99, 235, 0.2)' : '#EFF6FF',
+                          borderColor: colors.primary,
+                        },
+                      ]}
+                    >
+                      <Ionicons name="business" size={12} color={colors.primary} />
+                      <Text style={[styles.vendorBadgeText, { color: colors.primary }]}>
+                        {lookupResult.vendor || lookupResult.supervisorDetails?.brand}
+                      </Text>
+                    </View>
+                  ) : null}
+                </View>
+
+                {/* Primary Order Item / Design Name (e.g. Adidas Label) */}
+                <View style={styles.orderDetailRow}>
+                  <Text style={[styles.orderDetailLabel, { color: colors.textSecondary }]}>
+                    Item / Design:
+                  </Text>
+                  <Text style={[styles.orderDetailValue, { color: colors.text, fontWeight: '800' }]}>
+                    {lookupResult.designName || lookupResult.supervisorDetails?.style || lookupResult.materialName || 'Standard Order'}
+                  </Text>
+                </View>
+
+                {/* Expected Quantity */}
+                {(expectedQty || lookupResult.expectedQuantity) ? (
+                  <View style={styles.orderDetailRow}>
+                    <Text style={[styles.orderDetailLabel, { color: colors.textSecondary }]}>
+                      Expected Qty:
+                    </Text>
+                    <Text style={[styles.orderDetailValue, { color: '#059669', fontWeight: '800' }]}>
+                      {expectedQty || lookupResult.expectedQuantity} {expectedUnit || lookupResult.expectedUnit || 'PCS'}
+                    </Text>
+                  </View>
+                ) : null}
+
+                {/* Order Date */}
+                {lookupResult.date ? (
+                  <View style={styles.orderDetailRow}>
+                    <Text style={[styles.orderDetailLabel, { color: colors.textSecondary }]}>
+                      Order Date:
+                    </Text>
+                    <Text style={[styles.orderDetailValue, { color: colors.text }]}>
+                      {formatDateSafe(lookupResult.date, 'MMM d, yyyy')}
+                    </Text>
+                  </View>
+                ) : null}
+
+                {/* Garment / Style / Fabric (from supervisor details if available) */}
+                {lookupResult.supervisorDetails && (lookupResult.supervisorDetails.garment_type || lookupResult.supervisorDetails.fabric) ? (
+                  <View style={styles.orderDetailRow}>
+                    <Text style={[styles.orderDetailLabel, { color: colors.textSecondary }]}>
+                      Style / Fabric:
+                    </Text>
+                    <Text style={[styles.orderDetailValue, { color: colors.text }]}>
+                      {[lookupResult.supervisorDetails.garment_type, lookupResult.supervisorDetails.fabric].filter(Boolean).join(' • ')}
+                    </Text>
+                  </View>
+                ) : null}
+
+                {/* Line Items List (if order has multiple items, e.g. Adidas labels, tags) */}
+                {Array.isArray(lookupResult.items) && lookupResult.items.length > 0 ? (
+                  <View style={styles.orderItemsBox}>
+                    <Text style={[styles.orderItemsBoxTitle, { color: colors.textSecondary }]}>
+                      ORDER LINE ITEMS ({lookupResult.items.length})
+                    </Text>
+                    {lookupResult.items.map((item: any, idx: number) => (
+                      <View key={idx} style={styles.orderItemLine}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={[styles.orderItemName, { color: colors.text }]}>
+                            {item.name || item.item_name || 'Item'}
+                          </Text>
+                          {item.department ? (
+                            <Text style={{ fontSize: 11, color: colors.textSecondary }}>
+                              Dept: {item.department}
+                            </Text>
+                          ) : null}
+                        </View>
+                        <Text style={[styles.orderItemQty, { color: colors.primary }]}>
+                          {item.qty || item.quantity} {item.unit || 'PCS'}
+                        </Text>
+                      </View>
+                    ))}
+                  </View>
+                ) : null}
+              </View>
+            )}
 
             {/* WORKFLOW TRACKING & STAGE INDICATOR (PO: 2-Stage, RGP: 3-Stage) */}
             {lookupResult && lookupResult.exists && (
@@ -805,10 +911,10 @@ export const ConfirmScanSheet: React.FC = () => {
               </View>
             </View>
 
-            {/* Gate Officer / Inspector Name Input */}
+            {/* Operator / User Name Input */}
             <TextField
-              label="Gate Officer Name"
-              placeholder="Enter your name (e.g. Ramesh Security)"
+              label="Enter Your Name"
+              placeholder="Enter your name"
               value={inspectorName}
               onChangeText={setInspectorName}
               leftIcon={
@@ -908,7 +1014,7 @@ export const ConfirmScanSheet: React.FC = () => {
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 8 }}>
                 <Ionicons name="information-circle-outline" size={14} color={colors.textSecondary} />
                 <Text style={{ fontSize: 11, color: colors.textSecondary, flex: 1 }}>
-                  Supervisor is auto-assigned from database and cannot be edited at gate scan.
+                  Supervisor is auto-assigned from database.
                 </Text>
               </View>
             </View>
@@ -1238,100 +1344,102 @@ export const ConfirmScanSheet: React.FC = () => {
               }
             />
 
-            {/* Segmented Status Selector */}
-            <View style={styles.statusSection}>
-              <Text
-                style={[
-                  styles.sectionLabel,
-                  {
-                    color: colors.text,
-                    fontSize: typography.fontSize.sm,
-                    fontFamily: typography.fontFamily.medium,
-                  },
-                ]}
-              >
-                Status (Delivery Stage)
-              </Text>
-              <View style={[styles.segmentedControl, { backgroundColor: colors.surfaceSubtle }]}>
-                {STATUS_OPTIONS.map((option) => {
-                  const isSelected = selectedStatus === option.value;
-                  return (
-                    <Pressable
-                      key={option.value}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Set status ${option.label}`}
-                      onPress={() => setSelectedStatus(option.value)}
-                      style={[
-                        styles.segmentOption,
-                        isSelected
-                          ? [
-                              styles.segmentOptionActive,
-                              { backgroundColor: colors.surface },
-                            ]
-                          : null,
-                      ]}
-                    >
-                      <Text
+            {/* Delivery Status Selector - ONLY DISPLAYED IN GATE PANEL */}
+            {isGate && (
+              <View style={styles.statusSection}>
+                <Text
+                  style={[
+                    styles.sectionLabel,
+                    {
+                      color: colors.text,
+                      fontSize: typography.fontSize.sm,
+                      fontFamily: typography.fontFamily.medium,
+                    },
+                  ]}
+                >
+                  Delivery Status (Gate Inward)
+                </Text>
+                <View style={[styles.segmentedControl, { backgroundColor: colors.surfaceSubtle }]}>
+                  {STATUS_OPTIONS.map((option) => {
+                    const isSelected = selectedStatus === option.value;
+                    return (
+                      <Pressable
+                        key={option.value}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Set status ${option.label}`}
+                        onPress={() => setSelectedStatus(option.value)}
                         style={[
-                          styles.segmentOptionText,
-                          {
-                            color: isSelected ? (option.value === 'pending' ? '#D97706' : '#16A34A') : colors.textSecondary,
-                            fontFamily: isSelected
-                              ? typography.fontFamily.semiBold
-                              : typography.fontFamily.medium,
-                            fontSize: typography.fontSize.sm,
-                            fontWeight: isSelected ? '700' : '500',
-                          },
+                          styles.segmentOption,
+                          isSelected
+                            ? [
+                                styles.segmentOptionActive,
+                                { backgroundColor: colors.surface },
+                              ]
+                            : null,
                         ]}
                       >
-                        {option.label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
+                        <Text
+                          style={[
+                            styles.segmentOptionText,
+                            {
+                              color: isSelected ? (option.value === 'pending' ? '#D97706' : '#16A34A') : colors.textSecondary,
+                              fontFamily: isSelected
+                                ? typography.fontFamily.semiBold
+                                : typography.fontFamily.medium,
+                              fontSize: typography.fontSize.sm,
+                              fontWeight: isSelected ? '700' : '500',
+                            },
+                          ]}
+                        >
+                          {option.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
 
-              {/* Dynamic Explanatory Helper Banner */}
-              {selectedStatus === 'pending' ? (
-                <View
-                  style={{
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    gap: 6,
-                    marginTop: 8,
-                    padding: 8,
-                    borderRadius: 8,
-                    backgroundColor: isDark ? 'rgba(217, 119, 6, 0.15)' : '#FEF3C7',
-                    borderWidth: 1,
-                    borderColor: '#F59E0B',
-                  }}
-                >
-                  <Ionicons name="time-outline" size={16} color="#D97706" />
-                  <Text style={{ fontSize: 12, color: '#B45309', fontWeight: '600', flex: 1 }}>
-                    Pending (Half / Partial Material): Gate scanner remains active for remaining deliveries. Supervisor records Half Received.
-                  </Text>
-                </View>
-              ) : (
-                <View
-                  style={{
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    gap: 6,
-                    marginTop: 8,
-                    padding: 8,
-                    borderRadius: 8,
-                    backgroundColor: isDark ? 'rgba(22, 163, 74, 0.15)' : '#DCFCE7',
-                    borderWidth: 1,
-                    borderColor: '#22C55E',
-                  }}
-                >
-                  <Ionicons name="checkmark-circle-outline" size={16} color="#16A34A" />
-                  <Text style={{ fontSize: 12, color: '#15803D', fontWeight: '600', flex: 1 }}>
-                    Completed (Full Material): Final shipment. Once supervisor scans bill, this PO will be completely Closed.
-                  </Text>
-                </View>
-              )}
-            </View>
+                {/* Dynamic Explanatory Helper Banner */}
+                {selectedStatus === 'pending' ? (
+                  <View
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 6,
+                      marginTop: 8,
+                      padding: 8,
+                      borderRadius: 8,
+                      backgroundColor: isDark ? 'rgba(217, 119, 6, 0.15)' : '#FEF3C7',
+                      borderWidth: 1,
+                      borderColor: '#F59E0B',
+                    }}
+                  >
+                    <Ionicons name="time-outline" size={16} color="#D97706" />
+                    <Text style={{ fontSize: 12, color: '#B45309', fontWeight: '600', flex: 1 }}>
+                      Pending (Half / Partial Material): Gate scanner remains active for remaining deliveries.
+                    </Text>
+                  </View>
+                ) : (
+                  <View
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 6,
+                      marginTop: 8,
+                      padding: 8,
+                      borderRadius: 8,
+                      backgroundColor: isDark ? 'rgba(22, 163, 74, 0.15)' : '#DCFCE7',
+                      borderWidth: 1,
+                      borderColor: '#22C55E',
+                    }}
+                  >
+                    <Ionicons name="checkmark-circle-outline" size={16} color="#16A34A" />
+                    <Text style={{ fontSize: 12, color: '#15803D', fontWeight: '600', flex: 1 }}>
+                      Completed (Full Material): Final shipment arrival.
+                    </Text>
+                  </View>
+                )}
+              </View>
+            )}
 
             {/* Optional Note */}
             <TextField
@@ -1363,21 +1471,17 @@ export const ConfirmScanSheet: React.FC = () => {
               ) : (
                 <Button
                   label={
-                    (lookupResult?.currentStage === 'PARTIAL_RECEIVED' || lookupResult?.isPartialReceived || lookupResult?.status === 'Half Received' || (lookupResult?.gateInwardScan && lookupResult.gateInwardScan.status === 'pending'))
-                      ? (selectedStatus === 'completed'
-                          ? 'Confirm Remaining Material (Full Complete)'
-                          : 'Confirm Remaining Material (Half/Partial)')
+                    isGate
+                      ? (selectedStatus === 'pending'
+                          ? 'Confirm Gate Inward (Half/Partial)'
+                          : 'Confirm Gate Inward (Full)')
                       : lookupResult?.docType === 'RGP'
                       ? (lookupResult.nextAllowedScan === 'GATE_OUT'
-                          ? 'Confirm Gate Out (Step 1/3)'
+                          ? 'Confirm Gate Out'
                           : lookupResult.nextAllowedScan === 'GATE_IN'
-                          ? (selectedStatus === 'pending' ? 'Confirm Gate In (Pending / Half Return)' : 'Confirm Gate In (Complete Return)')
-                          : (selectedStatus === 'pending' ? 'Confirm Half Received (Supervisor Inward)' : 'Confirm Supervisor Inward & Close RGP (Step 3/3)'))
-                      : (user?.role === 'store' || user?.baseRole === 'store')
-                      ? 'Confirm Store Collection (Step 2/3)'
-                      : (user?.role === 'supervisor' || user?.baseRole === 'supervisor')
-                      ? (selectedStatus === 'pending' ? 'Confirm Half Received (Step 3/3)' : 'Confirm Supervisor Pickup & Close PO (Step 3/3)')
-                      : (selectedStatus === 'pending' ? 'Confirm Gate Inward (Step 1/3 - Half/Pending)' : 'Confirm Gate Inward (Step 1/3 - Full/Complete)')
+                          ? 'Confirm Gate In'
+                          : 'Confirm Received Material')
+                      : 'Confirm Received Material'
                   }
                   onPress={handleSave}
                   loading={saving}
@@ -2042,5 +2146,78 @@ const styles = StyleSheet.create({
     color: '#92400E',
     marginTop: 2,
     lineHeight: 15,
+  },
+  orderDetailsCard: {
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 14,
+    marginBottom: 14,
+    gap: 8,
+  },
+  orderDetailsHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 4,
+  },
+  orderDetailsTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    letterSpacing: 0.2,
+  },
+  vendorBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+    borderWidth: 1,
+  },
+  vendorBadgeText: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  orderDetailRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 2,
+  },
+  orderDetailLabel: {
+    fontSize: 13,
+    fontWeight: '500',
+  },
+  orderDetailValue: {
+    fontSize: 13,
+    maxWidth: '65%',
+    textAlign: 'right',
+  },
+  orderItemsBox: {
+    marginTop: 6,
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(150, 150, 150, 0.15)',
+    gap: 6,
+  },
+  orderItemsBoxTitle: {
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.5,
+    marginBottom: 2,
+  },
+  orderItemLine: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 3,
+  },
+  orderItemName: {
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  orderItemQty: {
+    fontSize: 13,
+    fontWeight: '700',
   },
 });
