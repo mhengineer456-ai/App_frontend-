@@ -15,7 +15,7 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useQueryClient } from '@tanstack/react-query';
 import { RootStackParamList } from '../../navigation/types';
 import { materialsApi, notificationsApi, scansApi } from '../../api/endpoints';
-import { getErrorMessage } from '../../api/client';
+import { apiClient, getErrorMessage } from '../../api/client';
 import { MaterialLookupResponse, ScanStatus } from '../../api/types';
 import { useAppTheme } from '../../theme';
 import { Button } from '../../components/Button';
@@ -126,7 +126,45 @@ export const ConfirmScanSheet: React.FC = () => {
     async function doLookup() {
       try {
         setLoadingLookup(true);
-        const res = await materialsApi.lookup(cleanLotNumber);
+        let res = await materialsApi.lookup(cleanLotNumber).catch(() => null);
+
+        // Fallback: If materials/lookup didn't find the PO or returned empty fields, query /pos/:poNumber (which directly reads purchase_orders on live Render)
+        if (!res || !res.exists || (!res.vendor && !res.designName && (!res.items || res.items.length === 0))) {
+          try {
+            const rawPo = cleanLotNumber.replace(/^PO-/, '');
+            const posRes = await apiClient.get<any>(`/pos/${encodeURIComponent(rawPo)}`);
+            if (posRes?.data) {
+              const p = posRes.data;
+              let its: any[] = Array.isArray(p.items) ? p.items : [];
+              if (typeof p.items === 'string') {
+                try {
+                  const parsed = JSON.parse(p.items);
+                  if (Array.isArray(parsed)) its = parsed;
+                } catch {}
+              }
+              const calcQty = its.reduce((acc: number, it: any) => acc + (Number(it.qty) || Number(it.quantity) || Number(it.pieces) || 0), 0) || Number(p.quantity) || (res?.expectedQuantity) || 1;
+              const calcUnit = (its[0]?.unit || its[0]?.uom || p.unit || 'PCS').toUpperCase();
+              res = {
+                exists: true,
+                docType: 'PO',
+                poNumber: p.poNumber || cleanLotNumber,
+                lotNumber: cleanLotNumber,
+                vendor: p.vendorName || p.vendor || '',
+                supplierName: p.vendorName || p.vendor || '',
+                designName: p.designName || p.materialName || '',
+                materialName: p.designName ? `${p.designName} - ${p.vendorName || 'Vendor'}` : `PO Lot ${cleanLotNumber}`,
+                expectedQuantity: calcQty,
+                expectedUnit: calcUnit,
+                items: its.length > 0 ? its : (p.designName ? [{ name: p.designName, qty: calcQty, unit: calcUnit, department: p.designCategory || '' }] : []),
+                status: p.status || 'Open',
+                date: p.orderDate || p.createdAt || null,
+                requestedBy: p.requestedBy || p.preparedBy || p.cancelledBy || '',
+                supervisor: res?.supervisor || 'Sanjay',
+              };
+            }
+          } catch {}
+        }
+
         if (isMounted && res) {
           setLookupResult(res);
           setLotExists(Boolean(res.exists));
@@ -536,173 +574,163 @@ export const ConfirmScanSheet: React.FC = () => {
               </View>
             </Card>
 
-            {/* ORDER & MATERIAL DETAILS CARD (e.g. iam label, supplier name, pieces, requested by) */}
-            {lookupResult && (lookupResult.designName || lookupResult.vendor || lookupResult.supplierName || lookupResult.materialName || (lookupResult.items && lookupResult.items.length > 0) || lookupResult.requestedBy || lookupResult.supervisorDetails || lookupResult.purpose) && (
-              <View
-                style={[
-                  styles.orderDetailsCard,
-                  {
-                    backgroundColor: isDark ? '#1E293B' : '#F8FAFC',
-                    borderColor: isDark ? '#334155' : '#E2E8F0',
-                  },
-                ]}
-              >
-                <View style={styles.orderDetailsHeader}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                    <Ionicons name="bag-check-outline" size={18} color={colors.primary} />
-                    <Text style={[styles.orderDetailsTitle, { color: colors.text }]}>
-                      {lookupResult.docType === 'RGP' ? 'RGP Material Details' : 'PO Order Details'}
-                    </Text>
-                  </View>
-                  {(lookupResult.vendor || lookupResult.supplierName || lookupResult.supervisorDetails?.brand) ? (
-                    <View
-                      style={[
-                        styles.vendorBadge,
-                        {
-                          backgroundColor: isDark ? 'rgba(37, 99, 235, 0.2)' : '#EFF6FF',
-                          borderColor: colors.primary,
-                        },
-                      ]}
-                    >
-                      <Ionicons name="business" size={12} color={colors.primary} />
-                      <Text style={[styles.vendorBadgeText, { color: colors.primary }]}>
-                        {lookupResult.supplierName || lookupResult.vendor || lookupResult.supervisorDetails?.brand}
+            {/* ORDER & MATERIAL DETAILS CARD (ALWAYS VISIBLE: Supplier, Material/Item Name, Pieces/Quantity, Requested By) */}
+            <View
+              style={[
+                styles.orderDetailsCard,
+                {
+                  backgroundColor: isDark ? '#1E293B' : '#F8FAFC',
+                  borderColor: isDark ? '#334155' : '#E2E8F0',
+                },
+              ]}
+            >
+              <View style={styles.orderDetailsHeader}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <Ionicons name="bag-check-outline" size={18} color={colors.primary} />
+                  <Text style={[styles.orderDetailsTitle, { color: colors.text }]}>
+                    {lookupResult?.docType === 'RGP' ? 'RGP Material Details' : 'PO Order Details'}
+                  </Text>
+                </View>
+                <View
+                  style={[
+                    styles.vendorBadge,
+                    {
+                      backgroundColor: isDark ? 'rgba(37, 99, 235, 0.2)' : '#EFF6FF',
+                      borderColor: colors.primary,
+                    },
+                  ]}
+                >
+                  <Ionicons name="business" size={12} color={colors.primary} />
+                  <Text style={[styles.vendorBadgeText, { color: colors.primary }]}>
+                    {lookupResult?.supplierName || lookupResult?.vendor || lookupResult?.supervisorDetails?.brand || 'Supplier'}
+                  </Text>
+                </View>
+              </View>
+
+              {/* Supplier / Vendor Name */}
+              <View style={styles.orderDetailRow}>
+                <Text style={[styles.orderDetailLabel, { color: colors.textSecondary }]}>
+                  Supplier Name:
+                </Text>
+                <Text style={[styles.orderDetailValue, { color: colors.text, fontWeight: '800' }]}>
+                  {lookupResult?.supplierName || lookupResult?.vendor || lookupResult?.supervisorDetails?.brand || 'Registered Supplier'}
+                </Text>
+              </View>
+
+              {/* Primary Order Item / Design / Material Name (e.g. iam label) */}
+              <View style={styles.orderDetailRow}>
+                <Text style={[styles.orderDetailLabel, { color: colors.textSecondary }]}>
+                  Material / Item:
+                </Text>
+                <Text style={[styles.orderDetailValue, { color: colors.text, fontWeight: '800' }]}>
+                  {lookupResult?.designName || lookupResult?.materialName || lookupResult?.supervisorDetails?.style || materialName || 'Material Order'}
+                </Text>
+              </View>
+
+              {/* Expected Quantity / Pieces (e.g. 2000 PCS) */}
+              <View style={styles.orderDetailRow}>
+                <Text style={[styles.orderDetailLabel, { color: colors.textSecondary }]}>
+                  Order Quantity (Pieces):
+                </Text>
+                <Text style={[styles.orderDetailValue, { color: '#059669', fontWeight: '800', fontSize: 14 }]}>
+                  {expectedQty || lookupResult?.expectedQuantity || '1'} {expectedUnit || lookupResult?.expectedUnit || 'PCS'}
+                </Text>
+              </View>
+
+              {/* Requested By / Prepared By Name */}
+              {lookupResult?.requestedBy ? (
+                <View style={styles.orderDetailRow}>
+                  <Text style={[styles.orderDetailLabel, { color: colors.textSecondary }]}>
+                    Requested By:
+                  </Text>
+                  <Text style={[styles.orderDetailValue, { color: colors.primary, fontWeight: '700' }]}>
+                    {lookupResult.requestedBy}
+                  </Text>
+                </View>
+              ) : null}
+
+              {/* Order Date */}
+              {lookupResult?.date ? (
+                <View style={styles.orderDetailRow}>
+                  <Text style={[styles.orderDetailLabel, { color: colors.textSecondary }]}>
+                    Order Date:
+                  </Text>
+                  <Text style={[styles.orderDetailValue, { color: colors.text }]}>
+                    {formatDateSafe(lookupResult.date, 'MMM d, yyyy')}
+                  </Text>
+                </View>
+              ) : null}
+
+              {/* RGP Purpose & Department if available */}
+              {lookupResult?.purpose ? (
+                <View style={styles.orderDetailRow}>
+                  <Text style={[styles.orderDetailLabel, { color: colors.textSecondary }]}>
+                    Purpose:
+                  </Text>
+                  <Text style={[styles.orderDetailValue, { color: colors.text }]}>
+                    {lookupResult.purpose}
+                  </Text>
+                </View>
+              ) : null}
+              {lookupResult?.department ? (
+                <View style={styles.orderDetailRow}>
+                  <Text style={[styles.orderDetailLabel, { color: colors.textSecondary }]}>
+                    Department:
+                  </Text>
+                  <Text style={[styles.orderDetailValue, { color: colors.text }]}>
+                    {lookupResult.department}
+                  </Text>
+                </View>
+              ) : null}
+              {lookupResult?.expectedReturnDate ? (
+                <View style={styles.orderDetailRow}>
+                  <Text style={[styles.orderDetailLabel, { color: colors.textSecondary }]}>
+                    Return Date:
+                  </Text>
+                  <Text style={[styles.orderDetailValue, { color: colors.text }]}>
+                    {formatDateSafe(lookupResult.expectedReturnDate, 'MMM d, yyyy')}
+                  </Text>
+                </View>
+              ) : null}
+
+              {/* Garment / Style / Fabric (from supervisor details if available) */}
+              {lookupResult?.supervisorDetails && (lookupResult.supervisorDetails.garment_type || lookupResult.supervisorDetails.fabric) ? (
+                <View style={styles.orderDetailRow}>
+                  <Text style={[styles.orderDetailLabel, { color: colors.textSecondary }]}>
+                    Style / Fabric:
+                  </Text>
+                  <Text style={[styles.orderDetailValue, { color: colors.text }]}>
+                    {[lookupResult.supervisorDetails.garment_type, lookupResult.supervisorDetails.fabric].filter(Boolean).join(' • ')}
+                  </Text>
+                </View>
+              ) : null}
+
+              {/* Line Items List (if order has multiple items, e.g. iam label, tags, 2000 pcs) */}
+              {Array.isArray(lookupResult?.items) && lookupResult.items.length > 0 ? (
+                <View style={styles.orderItemsBox}>
+                  <Text style={[styles.orderItemsBoxTitle, { color: colors.textSecondary }]}>
+                    ORDER ITEMS & PIECES ({lookupResult.items.length})
+                  </Text>
+                  {lookupResult.items.map((item: any, idx: number) => (
+                    <View key={idx} style={styles.orderItemLine}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={[styles.orderItemName, { color: colors.text }]}>
+                          {item.name || item.item_name || 'Material Item'}
+                        </Text>
+                        {item.department ? (
+                          <Text style={{ fontSize: 11, color: colors.textSecondary }}>
+                            Dept: {item.department}
+                          </Text>
+                        ) : null}
+                      </View>
+                      <Text style={[styles.orderItemQty, { color: colors.primary }]}>
+                        {item.qty || item.quantity || 0} {item.unit || item.uom || 'PCS'}
                       </Text>
                     </View>
-                  ) : null}
+                  ))}
                 </View>
-
-                {/* Supplier / Vendor Name */}
-                {(lookupResult.supplierName || lookupResult.vendor || lookupResult.supervisorDetails?.brand) ? (
-                  <View style={styles.orderDetailRow}>
-                    <Text style={[styles.orderDetailLabel, { color: colors.textSecondary }]}>
-                      Supplier Name:
-                    </Text>
-                    <Text style={[styles.orderDetailValue, { color: colors.text, fontWeight: '800' }]}>
-                      {lookupResult.supplierName || lookupResult.vendor || lookupResult.supervisorDetails?.brand}
-                    </Text>
-                  </View>
-                ) : null}
-
-                {/* Primary Order Item / Design / Material Name (e.g. iam label) */}
-                {(lookupResult.designName || lookupResult.materialName || lookupResult.supervisorDetails?.style) ? (
-                  <View style={styles.orderDetailRow}>
-                    <Text style={[styles.orderDetailLabel, { color: colors.textSecondary }]}>
-                      Material / Item:
-                    </Text>
-                    <Text style={[styles.orderDetailValue, { color: colors.text, fontWeight: '800' }]}>
-                      {lookupResult.designName || lookupResult.materialName || lookupResult.supervisorDetails?.style}
-                    </Text>
-                  </View>
-                ) : null}
-
-                {/* Expected Quantity / Pieces (e.g. 2000 PCS) */}
-                {(expectedQty || lookupResult.expectedQuantity) ? (
-                  <View style={styles.orderDetailRow}>
-                    <Text style={[styles.orderDetailLabel, { color: colors.textSecondary }]}>
-                      Pieces (Expected Qty):
-                    </Text>
-                    <Text style={[styles.orderDetailValue, { color: '#059669', fontWeight: '800', fontSize: 14 }]}>
-                      {expectedQty || lookupResult.expectedQuantity} {expectedUnit || lookupResult.expectedUnit || 'PCS'}
-                    </Text>
-                  </View>
-                ) : null}
-
-                {/* Requested By / Prepared By Name */}
-                {lookupResult.requestedBy ? (
-                  <View style={styles.orderDetailRow}>
-                    <Text style={[styles.orderDetailLabel, { color: colors.textSecondary }]}>
-                      Requested By:
-                    </Text>
-                    <Text style={[styles.orderDetailValue, { color: colors.primary, fontWeight: '700' }]}>
-                      {lookupResult.requestedBy}
-                    </Text>
-                  </View>
-                ) : null}
-
-                {/* Order Date */}
-                {lookupResult.date ? (
-                  <View style={styles.orderDetailRow}>
-                    <Text style={[styles.orderDetailLabel, { color: colors.textSecondary }]}>
-                      Order Date:
-                    </Text>
-                    <Text style={[styles.orderDetailValue, { color: colors.text }]}>
-                      {formatDateSafe(lookupResult.date, 'MMM d, yyyy')}
-                    </Text>
-                  </View>
-                ) : null}
-
-                {/* RGP Purpose & Department if available */}
-                {lookupResult.purpose ? (
-                  <View style={styles.orderDetailRow}>
-                    <Text style={[styles.orderDetailLabel, { color: colors.textSecondary }]}>
-                      Purpose:
-                    </Text>
-                    <Text style={[styles.orderDetailValue, { color: colors.text }]}>
-                      {lookupResult.purpose}
-                    </Text>
-                  </View>
-                ) : null}
-                {lookupResult.department ? (
-                  <View style={styles.orderDetailRow}>
-                    <Text style={[styles.orderDetailLabel, { color: colors.textSecondary }]}>
-                      Department:
-                    </Text>
-                    <Text style={[styles.orderDetailValue, { color: colors.text }]}>
-                      {lookupResult.department}
-                    </Text>
-                  </View>
-                ) : null}
-                {lookupResult.expectedReturnDate ? (
-                  <View style={styles.orderDetailRow}>
-                    <Text style={[styles.orderDetailLabel, { color: colors.textSecondary }]}>
-                      Return Date:
-                    </Text>
-                    <Text style={[styles.orderDetailValue, { color: colors.text }]}>
-                      {formatDateSafe(lookupResult.expectedReturnDate, 'MMM d, yyyy')}
-                    </Text>
-                  </View>
-                ) : null}
-
-                {/* Garment / Style / Fabric (from supervisor details if available) */}
-                {lookupResult.supervisorDetails && (lookupResult.supervisorDetails.garment_type || lookupResult.supervisorDetails.fabric) ? (
-                  <View style={styles.orderDetailRow}>
-                    <Text style={[styles.orderDetailLabel, { color: colors.textSecondary }]}>
-                      Style / Fabric:
-                    </Text>
-                    <Text style={[styles.orderDetailValue, { color: colors.text }]}>
-                      {[lookupResult.supervisorDetails.garment_type, lookupResult.supervisorDetails.fabric].filter(Boolean).join(' • ')}
-                    </Text>
-                  </View>
-                ) : null}
-
-                {/* Line Items List (if order has multiple items, e.g. iam label, tags, 2000 pcs) */}
-                {Array.isArray(lookupResult.items) && lookupResult.items.length > 0 ? (
-                  <View style={styles.orderItemsBox}>
-                    <Text style={[styles.orderItemsBoxTitle, { color: colors.textSecondary }]}>
-                      ORDER ITEMS & PIECES ({lookupResult.items.length})
-                    </Text>
-                    {lookupResult.items.map((item: any, idx: number) => (
-                      <View key={idx} style={styles.orderItemLine}>
-                        <View style={{ flex: 1 }}>
-                          <Text style={[styles.orderItemName, { color: colors.text }]}>
-                            {item.name || item.item_name || 'Material Item'}
-                          </Text>
-                          {item.department ? (
-                            <Text style={{ fontSize: 11, color: colors.textSecondary }}>
-                              Dept: {item.department}
-                            </Text>
-                          ) : null}
-                        </View>
-                        <Text style={[styles.orderItemQty, { color: colors.primary }]}>
-                          {item.qty || item.quantity || 0} {item.unit || item.uom || 'PCS'}
-                        </Text>
-                      </View>
-                    ))}
-                  </View>
-                ) : null}
-              </View>
-            )}
+              ) : null}
+            </View>
 
             {/* WORKFLOW TRACKING & STAGE INDICATOR (PO: 2-Stage, RGP: 3-Stage) */}
             {lookupResult && lookupResult.exists && (
@@ -1077,31 +1105,36 @@ export const ConfirmScanSheet: React.FC = () => {
             </View>
 
             {/* AUTO-FETCHED PO ORDER SPECIFICATION CARD */}
-            {expectedQty ? (
-              <View style={styles.autoFetchBanner}>
-                <View style={styles.autoFetchLeft}>
-                  <Ionicons name="sparkles" size={16} color={colors.primary} />
-                  <View>
-                    <Text style={styles.autoFetchLabel}>AUTO-FETCHED PO ORDER</Text>
-                    <Text style={styles.autoFetchValue}>
-                      {expectedQty} {expectedUnit} Expected
-                    </Text>
-                  </View>
+            <View style={styles.autoFetchBanner}>
+              <View style={styles.autoFetchLeft}>
+                <Ionicons name="sparkles" size={18} color={colors.primary} />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.autoFetchLabel}>
+                    ORDER QUANTITY & MATERIAL SPECIFICATION
+                  </Text>
+                  <Text style={[styles.autoFetchValue, { fontSize: 15, fontWeight: '800' }]}>
+                    {expectedQty || lookupResult?.expectedQuantity || '1'} {expectedUnit || lookupResult?.expectedUnit || 'PCS'} Expected
+                  </Text>
+                  <Text style={{ fontSize: 11, color: colors.textSecondary, marginTop: 2 }}>
+                    📦 {lookupResult?.designName || lookupResult?.materialName || 'Material Order'} • 🏢 {lookupResult?.supplierName || lookupResult?.vendor || 'Supplier'}
+                  </Text>
                 </View>
-                <Pressable
-                  onPress={() => {
-                    setQuantityNum(expectedQty);
-                    setSelectedUnit(expectedUnit);
-                    setPackageUnit(expectedUnit);
-                    setTotalPieces(expectedQty);
-                    showToast({ message: `Prefilled: ${expectedQty} ${expectedUnit}`, type: 'info' });
-                  }}
-                  style={styles.useExpectedBtn}
-                >
-                  <Text style={styles.useExpectedBtnText}>Autofill PO Qty</Text>
-                </Pressable>
               </View>
-            ) : null}
+              <Pressable
+                onPress={() => {
+                  const targetQty = expectedQty || String(lookupResult?.expectedQuantity || '1');
+                  const targetUnit = expectedUnit || lookupResult?.expectedUnit || 'PCS';
+                  setQuantityNum(targetQty);
+                  setSelectedUnit(targetUnit);
+                  setPackageUnit(targetUnit);
+                  setTotalPieces(targetQty);
+                  showToast({ message: `Prefilled: ${targetQty} ${targetUnit}`, type: 'info' });
+                }}
+                style={styles.useExpectedBtn}
+              >
+                <Text style={styles.useExpectedBtnText}>Autofill Qty</Text>
+              </Pressable>
+            </View>
 
             {/* QUANTITY ENTRY & PACKAGING MODE SWITCHER */}
             <View style={styles.qtySectionContainer}>
