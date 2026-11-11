@@ -110,6 +110,13 @@ export const materialsApi = {
     return res.data;
   },
 
+  searchRgp: async (query: string): Promise<{ matches: import('./types').RgpSearchMatch[] }> => {
+    const res = await apiClient.get<{ matches: import('./types').RgpSearchMatch[] }>('/materials/search-rgp', {
+      params: { q: query },
+    });
+    return res.data;
+  },
+
   getSupervisorLots: async (): Promise<{ items: Array<{ lotNumber: string; supervisor: string; fabric?: string; garmentType?: string; style?: string; brand?: string; cuttingQty?: number }> }> => {
     const res = await apiClient.get('/materials/supervisor-lots');
     return res.data;
@@ -262,4 +269,8 @@ export const posApi = {
     const res = await apiClient.get(`/pos/${encodeURIComponent(poNumber)}`);
     return res.data;
   },
+};
+
+export const rgpsApi = {
+  search: materialsApi.searchRgp,
 };

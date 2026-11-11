@@ -666,15 +666,15 @@ export const ConfirmScanSheet: React.FC = () => {
             >
               <View style={styles.orderDetailsHeader}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                  <Ionicons name={lookupResult?.isOldPo ? "archive-outline" : "bag-check-outline"} size={18} color={lookupResult?.isOldPo ? "#D97706" : colors.primary} />
+                  <Ionicons name={(lookupResult?.isOldPo || lookupResult?.isOldRgp) ? "archive-outline" : "bag-check-outline"} size={18} color={(lookupResult?.isOldPo || lookupResult?.isOldRgp) ? "#D97706" : colors.primary} />
                   <Text style={[styles.orderDetailsTitle, { color: colors.text }]}>
                     {lookupResult?.docType === 'RGP'
-                      ? 'RGP Material Details'
+                      ? (lookupResult?.isOldRgp ? 'Old RGP Details' : 'RGP Material Details')
                       : lookupResult?.isOldPo
                         ? 'Old Purchase Order Details'
                         : 'PO Order Details'}
                   </Text>
-                  {lookupResult?.isOldPo && (
+                  {(lookupResult?.isOldPo || lookupResult?.isOldRgp) && (
                     <View style={{ backgroundColor: '#FEF3C7', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 }}>
                       <Text style={{ fontSize: 10, fontWeight: '800', color: '#B45309' }}>ARCHIVED</Text>
                     </View>

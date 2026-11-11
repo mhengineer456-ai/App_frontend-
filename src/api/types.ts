@@ -174,6 +174,7 @@ export interface MaterialLookupResponse {
   supervisor?: string | null;
   supervisorDetails?: any | null;
   isOldPo?: boolean;
+  isOldRgp?: boolean;
 }
 
 export interface PoSearchMatch {
@@ -181,6 +182,17 @@ export interface PoSearchMatch {
   vendor: string;
   designName?: string;
   supervisor?: string;
+  quantity?: number;
+  unit?: string;
+  status?: string;
+  source: 'live' | 'old';
+}
+
+export interface RgpSearchMatch {
+  rgpNumber: string;
+  vendor: string;
+  purpose?: string;
+  department?: string;
   quantity?: number;
   unit?: string;
   status?: string;
@@ -251,6 +263,7 @@ export interface RGPTrackingItem {
   vehicleNo?: string;
   date?: string;
   expectedReturnDate?: string;
+  isOldRgp?: boolean;
   status: string;
   currentStage: 'GENERATED' | 'AT_GATE' | 'AT_STORE' | 'GATE_OUT' | 'GATE_IN' | 'PARTIAL_RECEIVED' | 'CLOSED';
   totalStages: number;

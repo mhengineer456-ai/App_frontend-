@@ -81,6 +81,8 @@ export function extractPoOrLotFromScan(rawInput: string): string {
         'rgp',
         'rgpNumber',
         'rgp_number',
+        'rgp_no',
+        'rgpNo',
       ];
       for (const k of candidateKeys) {
         const val = url.searchParams.get(k);
@@ -90,10 +92,10 @@ export function extractPoOrLotFromScan(rawInput: string): string {
       const segments = url.pathname.split('/').filter(Boolean);
       if (segments.length) {
         const last = decodeURIComponent(segments[segments.length - 1]);
-        if (/^(PO-|LOT-|RGP-|\d{4,})/i.test(last)) return last;
+        if (/^(PO-|LOT-|RGP[-/]|\d{4,})/i.test(last)) return last;
       }
     } catch {
-      const m = raw.match(/[?&](?:po|poNumber|po_number|pono|po_no|lot|lotNumber|lot_number)=([^&#]+)/i);
+      const m = raw.match(/[?&](?:po|poNumber|po_number|pono|po_no|lot|lotNumber|lot_number|rgp|rgpNumber|rgp_number|rgp_no)=([^&#]+)/i);
       if (m) return decodeURIComponent(m[1]).trim();
     }
   }
@@ -102,13 +104,13 @@ export function extractPoOrLotFromScan(rawInput: string): string {
   if (raw.startsWith('{') && raw.endsWith('}')) {
     try {
       const obj = JSON.parse(raw);
-      const val = obj.poNumber || obj.po || obj.po_number || obj.lotNumber || obj.lot || obj.rgp;
+      const val = obj.poNumber || obj.po || obj.po_number || obj.lotNumber || obj.lot || obj.rgp || obj.rgpNumber || obj.rgp_number || obj.rgp_no;
       if (val) return String(val).trim();
     } catch {}
   }
 
-  // 3. Regex match for explicit PO-, LOT-, or RGP- pattern in text
-  const explicitMatch = raw.match(/(?:PO|LOT|RGP)-[A-Za-z0-9_-]+/i);
+  // 3. Regex match for explicit PO-, LOT-, or RGP- / RGP/ pattern in text
+  const explicitMatch = raw.match(/(?:PO|LOT|RGP)[-/][A-Za-z0-9_/-]+/i);
   if (explicitMatch) return explicitMatch[0].trim();
 
   return raw;

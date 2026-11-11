@@ -22,8 +22,8 @@ import { Button } from '../../components/Button';
 import { TextField } from '../../components/TextField';
 import { StatusChip } from '../../components/StatusChip';
 import { extractPoOrLotFromScan } from '../../utils/formatters';
-import { materialsApi, posApi } from '../../api/endpoints';
-import { PoSearchMatch } from '../../api/types';
+import { materialsApi, posApi, rgpsApi } from '../../api/endpoints';
+import { PoSearchMatch, RgpSearchMatch } from '../../api/types';
 import { useToast } from '../../components/Toast';
 
 import { useAuthStore } from '../../store/authStore';
@@ -55,6 +55,12 @@ export const ScannerScreen: React.FC = () => {
   const [manualPoInput, setManualPoInput] = useState('');
   const [poMatches, setPoMatches] = useState<PoSearchMatch[]>([]);
   const [isSearchingPo, setIsSearchingPo] = useState(false);
+  const [rgpMatches, setRgpMatches] = useState<RgpSearchMatch[]>([]);
+  const [isSearchingRgp, setIsSearchingRgp] = useState(false);
+
+  // Fast In-Memory Client Caches for Instant Keystroke Feedback
+  const poCacheRef = useRef<Map<string, PoSearchMatch[]>>(new Map());
+  const rgpCacheRef = useRef<Map<string, RgpSearchMatch[]>>(new Map());
 
   // Live and Old POs debounce search (supports last 4 digits matching)
   useEffect(() => {
@@ -67,12 +73,19 @@ export const ScannerScreen: React.FC = () => {
       setPoMatches([]);
       return;
     }
+
+    // Instant Cache Hit (< 0.1ms)
+    if (poCacheRef.current.has(trimmed)) {
+      setPoMatches(poCacheRef.current.get(trimmed)!);
+    }
+
     let isCurrent = true;
     const timer = setTimeout(async () => {
       try {
         setIsSearchingPo(true);
         const res = await posApi.search(trimmed);
         if (isCurrent && res?.matches) {
+          poCacheRef.current.set(trimmed, res.matches);
           setPoMatches(res.matches);
         }
       } catch {
@@ -80,13 +93,52 @@ export const ScannerScreen: React.FC = () => {
       } finally {
         if (isCurrent) setIsSearchingPo(false);
       }
-    }, 200);
+    }, 60);
 
     return () => {
       isCurrent = false;
       clearTimeout(timer);
     };
   }, [manualPoInput, activeTab, manualModalVisible]);
+
+  // Live and Old RGPs debounce search (supports last 4 digits matching, vendor, purpose)
+  useEffect(() => {
+    if (activeTab !== 'rgp' || !manualModalVisible) {
+      setRgpMatches([]);
+      return;
+    }
+    const trimmed = manualLotInput.trim();
+    if (trimmed.length < 2) {
+      setRgpMatches([]);
+      return;
+    }
+
+    // Instant Cache Hit (< 0.1ms)
+    if (rgpCacheRef.current.has(trimmed)) {
+      setRgpMatches(rgpCacheRef.current.get(trimmed)!);
+    }
+
+    let isCurrent = true;
+    const timer = setTimeout(async () => {
+      try {
+        setIsSearchingRgp(true);
+        const res = await rgpsApi.search(trimmed);
+        if (isCurrent && res?.matches) {
+          rgpCacheRef.current.set(trimmed, res.matches);
+          setRgpMatches(res.matches);
+        }
+      } catch {
+        // non-blocking
+      } finally {
+        if (isCurrent) setIsSearchingRgp(false);
+      }
+    }, 60);
+
+    return () => {
+      isCurrent = false;
+      clearTimeout(timer);
+    };
+  }, [manualLotInput, activeTab, manualModalVisible]);
 
   // Moving scan line animation
   const scanLineAnim = useRef(new Animated.Value(0)).current;
@@ -328,6 +380,16 @@ export const ScannerScreen: React.FC = () => {
           rawValue = match.poNumber;
         } else {
           rawValue = poMatches[0].poNumber;
+        }
+      }
+    } else if (activeTab === 'rgp') {
+      const cleanDigits = rawValue.replace(/[^0-9]/g, '');
+      if (rgpMatches.length > 0) {
+        const match = rgpMatches.find(m => m.rgpNumber.endsWith(cleanDigits) || m.rgpNumber.includes(cleanDigits));
+        if (match) {
+          rawValue = match.rgpNumber;
+        } else {
+          rawValue = rgpMatches[0].rgpNumber;
         }
       }
     }
@@ -601,14 +663,81 @@ export const ScannerScreen: React.FC = () => {
                 </View>
               ) : (
                 <View style={styles.tabContent}>
+                  {/* UPPER SECTION: Related & Matched RGPs (Live & Old RGPs) */}
+                  {rgpMatches.length > 0 && (
+                    <View style={styles.relatedPoUpperBox}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                          <Ionicons name="sparkles" size={13} color="#2563EB" />
+                          <Text style={styles.relatedPoUpperTitle}>
+                            MATCHING RETURNABLE GATE PASSES ({rgpMatches.length})
+                          </Text>
+                        </View>
+                        <Text style={{ fontSize: 10, color: colors.textSecondary }}>Tap to select</Text>
+                      </View>
+
+                      <ScrollView
+                        horizontal
+                        showsHorizontalScrollIndicator={false}
+                        contentContainerStyle={{ gap: 8, paddingVertical: 2 }}
+                        keyboardShouldPersistTaps="handled"
+                      >
+                        {rgpMatches.map((m) => (
+                          <Pressable
+                            key={`${m.source}-${m.rgpNumber}`}
+                            style={[
+                              styles.relatedPoChip,
+                              m.source === 'old' ? styles.relatedPoChipOld : styles.relatedPoChipLive,
+                            ]}
+                            onPress={() => {
+                              setManualLotInput(m.rgpNumber);
+                              setManualModalVisible(false);
+                              verifyAndProceedToScan(m.rgpNumber);
+                            }}
+                          >
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                              <Ionicons
+                                name={m.source === 'old' ? 'archive' : 'repeat'}
+                                size={12}
+                                color={m.source === 'old' ? '#D97706' : '#2563EB'}
+                              />
+                              <Text style={[styles.relatedPoNumberText, { color: m.source === 'old' ? '#92400E' : '#1E40AF' }]}>
+                                {m.rgpNumber}
+                              </Text>
+                              <View
+                                style={[
+                                  styles.sourceBadge,
+                                  { backgroundColor: m.source === 'old' ? '#FEF3C7' : '#DBEAFE' },
+                                ]}
+                              >
+                                <Text
+                                  style={[
+                                    styles.sourceBadgeText,
+                                    { color: m.source === 'old' ? '#B45309' : '#1D4ED8' },
+                                  ]}
+                                >
+                                  {m.source === 'old' ? 'OLD' : 'LIVE'}
+                                </Text>
+                              </View>
+                            </View>
+                            <Text style={styles.relatedPoVendorText} numberOfLines={1}>
+                              {m.vendor} • {m.purpose} ({m.quantity || 1} {m.unit || 'PCS'})
+                            </Text>
+                          </Pressable>
+                        ))}
+                      </ScrollView>
+                    </View>
+                  )}
+
                   <TextField
                     label="Returnable Gate Pass (RGP) Number"
-                    placeholder="Enter RGP # (e.g. RGP-000003)"
+                    placeholder="Enter RGP # (e.g. 1480, RGP/2026/1480, RGP-000003)"
                     value={manualLotInput}
                     onChangeText={setManualLotInput}
                     autoCapitalize="characters"
                     autoFocus
                     leftIcon={<Ionicons name="repeat-outline" size={18} color={colors.textSecondary} />}
+                    helperText="Enter full RGP or last digits (e.g. 1480) to match live & old RGPs."
                   />
                 </View>
               )}
