@@ -173,6 +173,18 @@ export interface MaterialLookupResponse {
   supervisorScan?: any;
   supervisor?: string | null;
   supervisorDetails?: any | null;
+  isOldPo?: boolean;
+}
+
+export interface PoSearchMatch {
+  poNumber: string;
+  vendor: string;
+  designName?: string;
+  supervisor?: string;
+  quantity?: number;
+  unit?: string;
+  status?: string;
+  source: 'live' | 'old';
 }
 
 export interface POTrackingItem {

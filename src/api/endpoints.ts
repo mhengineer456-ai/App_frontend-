@@ -249,3 +249,17 @@ export const componentsApi = {
     return res.data;
   },
 };
+
+export const posApi = {
+  search: async (query: string): Promise<{ query: string; count: number; matches: import('./types').PoSearchMatch[] }> => {
+    const res = await apiClient.get<{ query: string; count: number; matches: import('./types').PoSearchMatch[] }>('/pos/search', {
+      params: { q: query },
+    });
+    return res.data;
+  },
+
+  getByNumber: async (poNumber: string): Promise<any> => {
+    const res = await apiClient.get(`/pos/${encodeURIComponent(poNumber)}`);
+    return res.data;
+  },
+};

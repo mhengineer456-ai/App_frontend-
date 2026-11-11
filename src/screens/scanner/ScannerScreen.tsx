@@ -22,7 +22,8 @@ import { Button } from '../../components/Button';
 import { TextField } from '../../components/TextField';
 import { StatusChip } from '../../components/StatusChip';
 import { extractPoOrLotFromScan } from '../../utils/formatters';
-import { materialsApi } from '../../api/endpoints';
+import { materialsApi, posApi } from '../../api/endpoints';
+import { PoSearchMatch } from '../../api/types';
 import { useToast } from '../../components/Toast';
 
 import { useAuthStore } from '../../store/authStore';
@@ -52,6 +53,40 @@ export const ScannerScreen: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'po' | 'rgp'>('po');
   const [manualLotInput, setManualLotInput] = useState('');
   const [manualPoInput, setManualPoInput] = useState('');
+  const [poMatches, setPoMatches] = useState<PoSearchMatch[]>([]);
+  const [isSearchingPo, setIsSearchingPo] = useState(false);
+
+  // Live and Old POs debounce search (supports last 4 digits matching)
+  useEffect(() => {
+    if (activeTab !== 'po' || !manualModalVisible) {
+      setPoMatches([]);
+      return;
+    }
+    const trimmed = manualPoInput.trim();
+    if (trimmed.length < 2) {
+      setPoMatches([]);
+      return;
+    }
+    let isCurrent = true;
+    const timer = setTimeout(async () => {
+      try {
+        setIsSearchingPo(true);
+        const res = await posApi.search(trimmed);
+        if (isCurrent && res?.matches) {
+          setPoMatches(res.matches);
+        }
+      } catch {
+        // non-blocking
+      } finally {
+        if (isCurrent) setIsSearchingPo(false);
+      }
+    }, 200);
+
+    return () => {
+      isCurrent = false;
+      clearTimeout(timer);
+    };
+  }, [manualPoInput, activeTab, manualModalVisible]);
 
   // Moving scan line animation
   const scanLineAnim = useRef(new Animated.Value(0)).current;
@@ -274,17 +309,30 @@ export const ScannerScreen: React.FC = () => {
   };
 
   const handleManualSubmit = () => {
-    const rawValue = activeTab === 'po' ? manualPoInput.trim() : manualLotInput.trim();
+    let rawValue = activeTab === 'po' ? manualPoInput.trim() : manualLotInput.trim();
     if (!rawValue) {
       Alert.alert(
         'Required',
         activeTab === 'po'
-          ? 'Please enter a valid PO number (e.g. 11015 or PO-11000).'
+          ? 'Please enter a valid PO number (e.g. 1021, 11021, or PO-11000).'
           : 'Please enter a valid RGP number (e.g. RGP-000003).'
       );
       return;
     }
 
+    if (activeTab === 'po') {
+      const cleanDigits = rawValue.replace(/[^0-9]/g, '');
+      if (poMatches.length > 0) {
+        const match = poMatches.find(m => m.poNumber.endsWith(cleanDigits));
+        if (match) {
+          rawValue = match.poNumber;
+        } else {
+          rawValue = poMatches[0].poNumber;
+        }
+      }
+    }
+
+    setManualModalVisible(false);
     const cleanCode = extractPoOrLotFromScan(rawValue);
     verifyAndProceedToScan(cleanCode);
   };
@@ -474,14 +522,81 @@ export const ScannerScreen: React.FC = () => {
             >
               {activeTab === 'po' ? (
                 <View style={styles.tabContent}>
+                  {/* UPPER SECTION: Related & Matched Purchase Orders (Live & Old POs) */}
+                  {poMatches.length > 0 && (
+                    <View style={styles.relatedPoUpperBox}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                          <Ionicons name="sparkles" size={13} color="#2563EB" />
+                          <Text style={styles.relatedPoUpperTitle}>
+                            MATCHING PURCHASE ORDERS ({poMatches.length})
+                          </Text>
+                        </View>
+                        <Text style={{ fontSize: 10, color: colors.textSecondary }}>Tap to select</Text>
+                      </View>
+
+                      <ScrollView
+                        horizontal
+                        showsHorizontalScrollIndicator={false}
+                        contentContainerStyle={{ gap: 8, paddingVertical: 2 }}
+                        keyboardShouldPersistTaps="handled"
+                      >
+                        {poMatches.map((m) => (
+                          <Pressable
+                            key={`${m.source}-${m.poNumber}`}
+                            style={[
+                              styles.relatedPoChip,
+                              m.source === 'old' ? styles.relatedPoChipOld : styles.relatedPoChipLive,
+                            ]}
+                            onPress={() => {
+                              setManualPoInput(m.poNumber);
+                              setManualModalVisible(false);
+                              verifyAndProceedToScan(m.poNumber);
+                            }}
+                          >
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                              <Ionicons
+                                name={m.source === 'old' ? 'archive' : 'flash'}
+                                size={12}
+                                color={m.source === 'old' ? '#D97706' : '#2563EB'}
+                              />
+                              <Text style={[styles.relatedPoNumberText, { color: m.source === 'old' ? '#92400E' : '#1E40AF' }]}>
+                                {m.poNumber}
+                              </Text>
+                              <View
+                                style={[
+                                  styles.sourceBadge,
+                                  { backgroundColor: m.source === 'old' ? '#FEF3C7' : '#DBEAFE' },
+                                ]}
+                              >
+                                <Text
+                                  style={[
+                                    styles.sourceBadgeText,
+                                    { color: m.source === 'old' ? '#B45309' : '#1D4ED8' },
+                                  ]}
+                                >
+                                  {m.source === 'old' ? 'OLD' : 'LIVE'}
+                                </Text>
+                              </View>
+                            </View>
+                            <Text style={styles.relatedPoVendorText} numberOfLines={1}>
+                              {m.vendor} • {m.quantity || 1} {m.unit || 'PCS'}
+                            </Text>
+                          </Pressable>
+                        ))}
+                      </ScrollView>
+                    </View>
+                  )}
+
                   <TextField
                     label="Purchase Order (PO) Number"
-                    placeholder="Enter PO # (e.g. 11028, PO-11000)"
+                    placeholder="Enter PO # (e.g. 1021, 11028, PO-11000)"
                     value={manualPoInput}
                     onChangeText={setManualPoInput}
                     autoCapitalize="characters"
                     autoFocus
                     leftIcon={<Ionicons name="document-text-outline" size={18} color={colors.textSecondary} />}
+                    helperText="Enter full PO or last 4 digits (e.g. 1021) to match live & old POs."
                   />
                 </View>
               ) : (
@@ -985,5 +1100,51 @@ const styles = StyleSheet.create({
   },
   modalColGap: {
     marginLeft: 10,
+  },
+  relatedPoUpperBox: {
+    backgroundColor: 'rgba(37, 99, 235, 0.08)',
+    borderColor: 'rgba(37, 99, 235, 0.25)',
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 10,
+    marginBottom: 12,
+  },
+  relatedPoUpperTitle: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#1E40AF',
+    letterSpacing: 0.5,
+  },
+  relatedPoChip: {
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderWidth: 1,
+    gap: 3,
+  },
+  relatedPoChipLive: {
+    backgroundColor: '#EFF6FF',
+    borderColor: '#93C5FD',
+  },
+  relatedPoChipOld: {
+    backgroundColor: '#FFFBEB',
+    borderColor: '#FCD34D',
+  },
+  relatedPoNumberText: {
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  sourceBadge: {
+    paddingHorizontal: 5,
+    paddingVertical: 1,
+    borderRadius: 4,
+  },
+  sourceBadgeText: {
+    fontSize: 9,
+    fontWeight: '800',
+  },
+  relatedPoVendorText: {
+    fontSize: 11,
+    color: '#475569',
   },
 });
