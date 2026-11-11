@@ -334,9 +334,17 @@ export const RealtimeAlertModal: React.FC = () => {
               </View>
 
               <View style={styles.specItem}>
-                <Text style={styles.specLabel}>SCANNER OFFICER</Text>
-                <Text style={styles.specValue} numberOfLines={1}>
-                  {activeNotification.scannerName || 'Authorized Officer'}
+                <Text style={styles.specLabel}>
+                  {isGateSource
+                    ? 'GATE RECEIVED BY'
+                    : isStoreSource
+                    ? 'STORE RECEIVED BY'
+                    : activeNotification.source === 'Supervisor'
+                    ? 'SUPERVISOR VERIFIED BY'
+                    : 'RECEIVED BY'}
+                </Text>
+                <Text style={[styles.specValue, { color: '#FDE047', fontWeight: '800' }]} numberOfLines={1}>
+                  {activeNotification.scannerName || (isGateSource ? 'Gate Security Officer' : 'Authorized Officer')}
                 </Text>
               </View>
             </View>

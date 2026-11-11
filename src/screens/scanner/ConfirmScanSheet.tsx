@@ -1105,6 +1105,46 @@ export const ConfirmScanSheet: React.FC = () => {
               </View>
             </View>
 
+            {/* Previous Stage Received Info Card (Shows Who Received at Gate / Store) */}
+            {lookupResult && (lookupResult.gateInwardScan || lookupResult.gateOutScan || lookupResult.storeScan) && (
+              <View
+                style={{
+                  backgroundColor: isDark ? 'rgba(37, 99, 235, 0.12)' : '#EFF6FF',
+                  borderColor: isDark ? '#2563EB' : '#BFDBFE',
+                  borderWidth: 1,
+                  borderRadius: 10,
+                  padding: 12,
+                  marginBottom: 12,
+                  gap: 6,
+                }}
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <Ionicons name="checkmark-done-circle" size={18} color="#2563EB" />
+                  <Text style={{ fontSize: 13, fontWeight: '800', color: '#1E40AF' }}>
+                    PREVIOUS RECEIPT & HANDOVER DETAILS
+                  </Text>
+                </View>
+
+                {lookupResult.gateInwardScan && (
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <Text style={{ fontSize: 12, color: colors.textSecondary }}>Gate Received By:</Text>
+                    <Text style={{ fontSize: 12, fontWeight: '700', color: colors.text }}>
+                      {lookupResult.gateInwardScan.scannedByName || 'Gate Officer'} • {formatDateSafe(lookupResult.gateInwardScan.createdAt, 'MMM d, h:mm a')}
+                    </Text>
+                  </View>
+                )}
+
+                {lookupResult.storeScan && (
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <Text style={{ fontSize: 12, color: colors.textSecondary }}>Store Received By:</Text>
+                    <Text style={{ fontSize: 12, fontWeight: '700', color: colors.text }}>
+                      {lookupResult.storeScan.scannedByName || 'Store Person'} • {formatDateSafe(lookupResult.storeScan.createdAt, 'MMM d, h:mm a')}
+                    </Text>
+                  </View>
+                )}
+              </View>
+            )}
+
             {/* Operator / User Name Input */}
             <TextField
               label="Enter Your Name"

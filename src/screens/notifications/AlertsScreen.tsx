@@ -124,12 +124,13 @@ function parseNotificationDetails(item: NotificationItem): CleanNotificationDeta
   materialName = materialName.replace(/\s*-\s*YKK.*$/i, '');
   materialName = materialName.trim() || 'Material Lot';
 
-  // 6. Verifier Name
+  // 6. Verifier / Receiver Name
   let verifierName = '';
   const verifierMatch =
-    rawMsg.match(/(?:Verified by|scanned at gate by|picked up by supervisor)\s+([^.\n]+)/i);
+    rawMsg.match(/(?:Verified by|scanned at gate by|scanned by|received by|picked up by supervisor|store inward by)\s+([^.\n]+)/i);
   if (verifierMatch) {
-    verifierName = verifierMatch[1].replace(/Status:.*$/i, '').trim();
+    const rawName = verifierMatch[1].replace(/Status:.*$/i, '').replace(/\.$/, '').trim();
+    verifierName = `Received by: ${rawName}`;
   }
 
   return {
