@@ -248,26 +248,15 @@ export const StoreHomeScreen: React.FC = () => {
       {/* Top Header */}
       <View style={[styles.header, { borderBottomColor: colors.border }]}>
         <View style={styles.headerLeft}>
-          <View style={styles.storeBadge}>
-            <Ionicons name="file-tray-full" size={16} color="#7C3AED" />
-            <Text style={styles.storeBadgeText}>STAGE 2/3: STORE INWARD</Text>
-          </View>
           <Text style={[styles.title, { color: colors.text, fontSize: typography.fontSize.xl }]}>
-            Store Management
+            Store Inward
           </Text>
           <Text style={[styles.subtitle, { color: colors.textSecondary, fontSize: typography.fontSize.sm }]}>
-            {user?.name || 'Store Manager'} • Collect parcels & handover
+            {user?.name || 'Store Manager'}
           </Text>
         </View>
 
         <View style={styles.headerRight}>
-          <Pressable
-            onPress={() => navigation.navigate('WorkflowTracker', {})}
-            style={[styles.diagramBtn, { borderColor: '#7C3AED', backgroundColor: isDark ? '#2E1065' : '#F5F3FF' }]}
-          >
-            <Ionicons name="git-network-outline" size={16} color="#7C3AED" />
-            <Text style={[styles.diagramBtnText, { color: '#7C3AED' }]}>Diagram</Text>
-          </Pressable>
           <Pressable
             onPress={() => refetchTracking()}
             hitSlop={8}
@@ -297,28 +286,28 @@ export const StoreHomeScreen: React.FC = () => {
         }
       >
         {/* Hero Scan Button */}
-        <Card variant="elevated" padding={16} style={[styles.heroCard, { borderColor: '#7C3AED' }]}>
+        <Card variant="elevated" padding={14} style={[styles.heroCard, { borderColor: '#7C3AED' }]}>
           <View style={styles.heroHeader}>
             <View style={styles.heroIconBox}>
-              <Ionicons name="scan-circle" size={32} color="#7C3AED" />
+              <Ionicons name="scan-circle" size={30} color="#7C3AED" />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={[styles.heroTitle, { color: colors.text }]}>
-                Collect Parcel From Gate
+                Collect from Gate
               </Text>
               <Text style={[styles.heroSubtitle, { color: colors.textSecondary }]}>
-                Material arrived at factory gate. Scan barcode to inward parcel into Store.
+                Scan incoming barcode to inward material
               </Text>
             </View>
           </View>
 
           <Button
-            label="Open Scanner (Collect from Gate)"
+            label="Scan to Inward"
             onPress={() => navigation.navigate('Scanner')}
             variant="primary"
-            size="lg"
-            style={{ backgroundColor: '#7C3AED', marginTop: 12 }}
-            icon={<Ionicons name="barcode-outline" size={20} color="#FFFFFF" />}
+            size="md"
+            style={{ backgroundColor: '#7C3AED', marginTop: 10 }}
+            icon={<Ionicons name="barcode-outline" size={18} color="#FFFFFF" />}
           />
         </Card>
 
@@ -339,7 +328,7 @@ export const StoreHomeScreen: React.FC = () => {
               {awaitingCollection.length}
             </Text>
             <Text style={[styles.metricLabel, { color: colors.textSecondary }]}>
-              At Gate (Collect)
+              At Gate
             </Text>
           </Pressable>
 
@@ -358,7 +347,7 @@ export const StoreHomeScreen: React.FC = () => {
               {inStoreParcels.length}
             </Text>
             <Text style={[styles.metricLabel, { color: colors.textSecondary }]}>
-              In Store (Ready)
+              In Store
             </Text>
           </Pressable>
 
@@ -377,7 +366,7 @@ export const StoreHomeScreen: React.FC = () => {
               {completedParcels.length}
             </Text>
             <Text style={[styles.metricLabel, { color: colors.textSecondary }]}>
-              Handed Over
+              Completed
             </Text>
           </Pressable>
         </View>
@@ -397,7 +386,7 @@ export const StoreHomeScreen: React.FC = () => {
                 { color: activeFilter === 'awaiting' ? '#FFFFFF' : colors.textSecondary },
               ]}
             >
-              ⏳ Awaiting Collection ({awaitingCollection.length})
+              At Gate ({awaitingCollection.length})
             </Text>
           </Pressable>
 
@@ -414,7 +403,7 @@ export const StoreHomeScreen: React.FC = () => {
                 { color: activeFilter === 'in_store' ? '#FFFFFF' : colors.textSecondary },
               ]}
             >
-              📦 In Store ({inStoreParcels.length})
+              In Store ({inStoreParcels.length})
             </Text>
           </Pressable>
 
@@ -431,7 +420,7 @@ export const StoreHomeScreen: React.FC = () => {
                 { color: activeFilter === 'all' ? '#FFFFFF' : colors.textSecondary },
               ]}
             >
-              All Parcels ({liveRecords.length})
+              All ({liveRecords.length})
             </Text>
           </Pressable>
         </View>
@@ -500,7 +489,7 @@ export const StoreHomeScreen: React.FC = () => {
                           { color: isClosed ? '#16A34A' : isInStore ? '#7C3AED' : '#D97706' },
                         ]}
                       >
-                        {isClosed ? 'Closed' : isInStore ? 'In Store' : 'At Gate (Collect)'}
+                        {isClosed ? 'Completed' : isInStore ? 'In Store' : 'At Gate'}
                       </Text>
                     </View>
                   </View>
@@ -522,7 +511,7 @@ export const StoreHomeScreen: React.FC = () => {
                       <Ionicons name="shield-checkmark-outline" size={14} color={colors.textSecondary} />
                       <Text style={[styles.detailKey, { color: colors.textSecondary }]}>Gate Inward:</Text>
                       <Text style={[styles.detailVal, { color: colors.text }]} numberOfLines={1}>
-                        {item.gateOperatorName} ({formatDateSafe(item.gateScannedAt, 'MMM d, h:mm a')})
+                        {item.gateOperatorName} • {formatDateSafe(item.gateScannedAt, 'MMM d, h:mm a')}
                       </Text>
                     </View>
 
@@ -539,7 +528,7 @@ export const StoreHomeScreen: React.FC = () => {
                         <Ionicons name="checkmark-done" size={14} color="#7C3AED" />
                         <Text style={[styles.detailKey, { color: '#7C3AED' }]}>Store Collected:</Text>
                         <Text style={[styles.detailVal, { color: colors.text }]} numberOfLines={1}>
-                          {item.storeOperatorName} ({formatDateSafe(item.storeScannedAt, 'MMM d, h:mm a')})
+                          {item.storeOperatorName} • {formatDateSafe(item.storeScannedAt, 'MMM d, h:mm a')}
                         </Text>
                       </View>
                     ) : null}
@@ -564,7 +553,7 @@ export const StoreHomeScreen: React.FC = () => {
                       size={14}
                     />
                     <Text style={{ fontSize: 10, color: colors.textSecondary }}>
-                      {isClosed ? 'Closed by Sup' : (isInStore ? 'In Store' : 'At Gate')}
+                      {isClosed ? 'Completed' : (isInStore ? 'In Store' : 'At Gate')}
                     </Text>
                   </View>
 
@@ -572,7 +561,7 @@ export const StoreHomeScreen: React.FC = () => {
                   <View style={styles.cardActions}>
                     {isWaitingGate ? (
                       <Button
-                        label="Collect from Gate (Scan/Inward)"
+                        label="Collect Parcel"
                         onPress={() => navigation.navigate('ConfirmScan', { lotNumber: displayLot })}
                         variant="primary"
                         size="sm"
@@ -583,14 +572,14 @@ export const StoreHomeScreen: React.FC = () => {
                       <View style={styles.handoverReadyBox}>
                         <Ionicons name="checkmark-circle" size={16} color="#7C3AED" />
                         <Text style={styles.handoverReadyText}>
-                          Ready for Supervisor {item.assignedSupervisorName || 'Sanjay'} to pickup
+                          Ready for Pickup • {item.assignedSupervisorName || 'Supervisor'}
                         </Text>
                       </View>
                     ) : (
                       <View style={styles.closedBox}>
                         <Ionicons name="checkmark-done" size={16} color="#16A34A" />
                         <Text style={styles.closedText}>
-                          Verified & Closed by Supervisor {item.supervisorName || ''}
+                          Completed • {item.supervisorName || 'Supervisor'}
                         </Text>
                       </View>
                     )}

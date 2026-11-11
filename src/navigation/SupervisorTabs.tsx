@@ -59,7 +59,7 @@ export const SupervisorTabs: React.FC = () => {
         component={SupervisorHomeScreen}
         options={{
           headerShown: false,
-          tabBarLabel: 'Pickup Queue',
+          tabBarLabel: 'Pickup',
           tabBarIcon: ({ color, size, focused }) => (
             <Ionicons
               name={focused ? 'cube' : 'cube-outline'}
@@ -74,7 +74,7 @@ export const SupervisorTabs: React.FC = () => {
         name="SupervisorScanTab"
         component={DummyScanView}
         options={{
-          tabBarLabel: 'Verify Scan',
+          tabBarLabel: 'Scan',
           tabBarIcon: ({ size }) => (
             <Ionicons name="scan-circle" size={size + 6} color="#0284C7" />
           ),
@@ -97,7 +97,7 @@ export const SupervisorTabs: React.FC = () => {
         component={ComplaintBoxScreen}
         options={{
           headerShown: false,
-          tabBarLabel: 'Query Box',
+          tabBarLabel: 'Queries',
           tabBarIcon: ({ color, size, focused }) => (
             <Ionicons
               name={focused ? 'chatbox-ellipses' : 'chatbox-ellipses-outline'}

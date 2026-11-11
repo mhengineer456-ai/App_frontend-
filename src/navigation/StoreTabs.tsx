@@ -59,7 +59,7 @@ export const StoreTabs: React.FC = () => {
         component={StoreHomeScreen}
         options={{
           headerShown: false,
-          tabBarLabel: 'Store Inward',
+          tabBarLabel: 'Store',
           tabBarIcon: ({ color, size, focused }) => (
             <Ionicons
               name={focused ? 'file-tray-full' : 'file-tray-full-outline'}
@@ -74,7 +74,7 @@ export const StoreTabs: React.FC = () => {
         name="StoreScanTab"
         component={DummyScanView}
         options={{
-          tabBarLabel: 'Collect Scan',
+          tabBarLabel: 'Scan',
           tabBarIcon: ({ size }) => (
             <Ionicons name="scan-circle" size={size + 6} color="#7C3AED" />
           ),
@@ -97,7 +97,7 @@ export const StoreTabs: React.FC = () => {
         component={ComplaintBoxScreen}
         options={{
           headerShown: false,
-          tabBarLabel: 'Query Box',
+          tabBarLabel: 'Queries',
           tabBarIcon: ({ color, size, focused }) => (
             <Ionicons
               name={focused ? 'chatbox-ellipses' : 'chatbox-ellipses-outline'}

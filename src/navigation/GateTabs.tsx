@@ -59,7 +59,7 @@ export const GateTabs: React.FC = () => {
         component={GateHomeScreen}
         options={{
           headerShown: false,
-          tabBarLabel: 'Gate Entry',
+          tabBarLabel: 'Gate',
           tabBarIcon: ({ color, size, focused }) => (
             <Ionicons
               name={focused ? 'shield-checkmark' : 'shield-checkmark-outline'}
@@ -74,7 +74,7 @@ export const GateTabs: React.FC = () => {
         name="GateScanTab"
         component={DummyScanView}
         options={{
-          tabBarLabel: 'Scan PO',
+          tabBarLabel: 'Scan',
           tabBarIcon: ({ size }) => (
             <Ionicons name="scan-circle" size={size + 6} color="#059669" />
           ),
@@ -97,7 +97,7 @@ export const GateTabs: React.FC = () => {
         component={ComplaintBoxScreen}
         options={{
           headerShown: false,
-          tabBarLabel: 'Query Box',
+          tabBarLabel: 'Queries',
           tabBarIcon: ({ color, size, focused }) => (
             <Ionicons
               name={focused ? 'chatbox-ellipses' : 'chatbox-ellipses-outline'}
