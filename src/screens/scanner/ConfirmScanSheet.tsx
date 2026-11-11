@@ -90,14 +90,9 @@ export const ConfirmScanSheet: React.FC = () => {
   const [lotExists, setLotExists] = useState(false);
   const [materialName, setMaterialName] = useState('');
   const [selectedStatus, setSelectedStatus] = useState<ScanStatus>('pending');
-  const [inspectorName, setInspectorName] = useState(user?.name || '');
+  // Leave blank by default so user enters their own details
+  const [inspectorName, setInspectorName] = useState('');
   const [scanTime] = useState(new Date());
-
-  useEffect(() => {
-    if (user?.name && !inspectorName) {
-      setInspectorName(user.name);
-    }
-  }, [user?.name]);
 
   // Auto-fetched PO / RGP expected specifications from Railway MySQL
   const [expectedQty, setExpectedQty] = useState<string>('1');
@@ -134,34 +129,31 @@ export const ConfirmScanSheet: React.FC = () => {
         const res = await materialsApi.lookup(cleanLotNumber);
         if (isMounted && res) {
           setLookupResult(res);
-          if (res.exists) {
-            setLotExists(true);
-            if (res.materialName) setMaterialName(res.materialName);
-            if (res.status === 'completed') {
-              setSelectedStatus('completed');
-            } else if (res.status === 'pending' || res.currentStage === 'PARTIAL_RECEIVED' || res.gateInwardScan?.status === 'pending') {
-              setSelectedStatus('pending');
-            } else {
-              setSelectedStatus(user?.role === 'supervisor' ? 'completed' : 'pending');
-            }
-
-            if (res.expectedQuantity) {
-              const strQty = String(res.expectedQuantity);
-              setExpectedQty(strQty);
-              setQuantityNum(strQty);
-              setTotalPieces(strQty);
-            }
-            if (res.expectedUnit) {
-              setExpectedUnit(res.expectedUnit);
-              setSelectedUnit(res.expectedUnit);
-              setPieceUnit(res.expectedUnit);
-            }
-            if (res.supervisor) {
-              setAssignedSupervisor(res.supervisor);
-              setSupervisorSource('db');
-            }
+          setLotExists(Boolean(res.exists));
+          if (res.materialName) setMaterialName(res.materialName);
+          if (res.designName && !res.materialName) setMaterialName(res.designName);
+          if (res.status === 'completed') {
+            setSelectedStatus('completed');
+          } else if (res.status === 'pending' || res.currentStage === 'PARTIAL_RECEIVED' || res.gateInwardScan?.status === 'pending') {
+            setSelectedStatus('pending');
           } else {
-            setLotExists(false);
+            setSelectedStatus(user?.role === 'supervisor' ? 'completed' : 'pending');
+          }
+
+          if (res.expectedQuantity) {
+            const strQty = String(res.expectedQuantity);
+            setExpectedQty(strQty);
+            setQuantityNum(strQty);
+            setTotalPieces(strQty);
+          }
+          if (res.expectedUnit) {
+            setExpectedUnit(res.expectedUnit);
+            setSelectedUnit(res.expectedUnit);
+            setPieceUnit(res.expectedUnit);
+          }
+          if (res.supervisor) {
+            setAssignedSupervisor(res.supervisor);
+            setSupervisorSource('db');
           }
         }
       } catch {
@@ -208,11 +200,18 @@ export const ConfirmScanSheet: React.FC = () => {
 
   const handleSave = async () => {
     try {
+      if (!inspectorName.trim()) {
+        showToast({
+          message: 'Please enter your name before confirming',
+          type: 'error',
+        });
+        return;
+      }
       setSaving(true);
       const isGate = user?.role === 'gate' || user?.baseRole === 'gate';
       const isStore = user?.role === 'store' || user?.baseRole === 'store';
       const isSupervisor = user?.role === 'supervisor' || user?.baseRole === 'supervisor';
-      const finalInspector = inspectorName.trim() || user?.name || (isStore ? 'Store Manager' : (isSupervisor ? 'Supervisor' : (isGate ? 'Gate Officer' : 'Officer')));
+      const finalInspector = inspectorName.trim();
       const formattedTiming = formatDateSafe(scanTime, 'MMM d, yyyy h:mm a');
 
       // Determine final verified quantity string
@@ -241,10 +240,10 @@ export const ConfirmScanSheet: React.FC = () => {
       let scanNote = isGate
         ? `[GATE ENTRY] Officer: ${finalInspector} | Qty: ${finalQty} | Scanned At: ${formattedTiming}`
         : isStore
-        ? `[STORE INWARD] Store Desk: ${finalInspector} | Qty: ${finalQty} | Scanned At: ${formattedTiming}`
-        : isSupervisor
-        ? `[SUPERVISOR PICKUP] Verified by: ${finalInspector} | Qty: ${finalQty}`
-        : note.trim();
+          ? `[STORE INWARD] Store Desk: ${finalInspector} | Qty: ${finalQty} | Scanned At: ${formattedTiming}`
+          : isSupervisor
+            ? `[SUPERVISOR PICKUP] Verified by: ${finalInspector} | Qty: ${finalQty}`
+            : note.trim();
 
       if (packageDetailNote) {
         scanNote += ` | ${packageDetailNote}`;
@@ -341,7 +340,7 @@ export const ConfirmScanSheet: React.FC = () => {
             message: gateMsg,
             lotNumber: cleanLotNumber,
           })
-          .catch(() => {});
+          .catch(() => { });
 
         notificationsApi
           .createNotification({
@@ -350,7 +349,7 @@ export const ConfirmScanSheet: React.FC = () => {
             message: gateMsg,
             lotNumber: cleanLotNumber,
           })
-          .catch(() => {});
+          .catch(() => { });
       } else if (isStore) {
         recordStoreScan({
           poOrLot: isRgp ? cleanLotNumber : poNumber,
@@ -368,7 +367,7 @@ export const ConfirmScanSheet: React.FC = () => {
             message: `Material ${idLabel} collected from Gate by Store (${finalInspector}). Ready for Supervisor verification & pickup.`,
             lotNumber: cleanLotNumber,
           })
-          .catch(() => {});
+          .catch(() => { });
       } else if (isSupervisor) {
         recordSupervisorReceipt({
           poOrLot: isRgp ? cleanLotNumber : poNumber,
@@ -396,15 +395,15 @@ export const ConfirmScanSheet: React.FC = () => {
       const offlineSuffix = backendSaved ? '' : ' (Saved locally & queued)';
       const successMsg = isGate
         ? (isPartial
-            ? `Gate Inward Saved! Status: PENDING (Half Material).${offlineSuffix}`
-            : `Gate Inward Saved! Status: COMPLETED (Full Material).${offlineSuffix}`)
+          ? `Gate Inward Saved! Status: PENDING (Half Material).${offlineSuffix}`
+          : `Gate Inward Saved! Status: COMPLETED (Full Material).${offlineSuffix}`)
         : isStore
-        ? `Store Inward Saved! Parcel collected from gate & ready for Supervisor.${offlineSuffix}`
-        : isSupervisor
-        ? (isPartial
-            ? `Supervisor Verified! Status: HALF RECEIVED (Pending remaining).${offlineSuffix}`
-            : `Supervisor Verified! Status: CLOSED (Complete).${offlineSuffix}`)
-        : `Scan logged successfully${offlineSuffix}`;
+          ? `Store Inward Saved! Parcel collected from gate & ready for Supervisor.${offlineSuffix}`
+          : isSupervisor
+            ? (isPartial
+              ? `Supervisor Verified! Status: HALF RECEIVED (Pending remaining).${offlineSuffix}`
+              : `Supervisor Verified! Status: CLOSED (Complete).${offlineSuffix}`)
+            : `Scan logged successfully${offlineSuffix}`;
 
       showToast({ message: successMsg, type: 'success' });
       navigation.goBack();
@@ -537,8 +536,8 @@ export const ConfirmScanSheet: React.FC = () => {
               </View>
             </Card>
 
-            {/* ORDER & MATERIAL DETAILS CARD (e.g. Adidas Label, Vendor, Expected Qty) */}
-            {lookupResult && lookupResult.exists && (
+            {/* ORDER & MATERIAL DETAILS CARD (e.g. iam label, supplier name, pieces, requested by) */}
+            {lookupResult && (lookupResult.designName || lookupResult.vendor || lookupResult.supplierName || lookupResult.materialName || (lookupResult.items && lookupResult.items.length > 0) || lookupResult.requestedBy || lookupResult.supervisorDetails || lookupResult.purpose) && (
               <View
                 style={[
                   styles.orderDetailsCard,
@@ -552,10 +551,10 @@ export const ConfirmScanSheet: React.FC = () => {
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                     <Ionicons name="bag-check-outline" size={18} color={colors.primary} />
                     <Text style={[styles.orderDetailsTitle, { color: colors.text }]}>
-                      Order & Material Details
+                      {lookupResult.docType === 'RGP' ? 'RGP Material Details' : 'PO Order Details'}
                     </Text>
                   </View>
-                  {(lookupResult.vendor || lookupResult.supervisorDetails?.brand) ? (
+                  {(lookupResult.vendor || lookupResult.supplierName || lookupResult.supervisorDetails?.brand) ? (
                     <View
                       style={[
                         styles.vendorBadge,
@@ -567,30 +566,56 @@ export const ConfirmScanSheet: React.FC = () => {
                     >
                       <Ionicons name="business" size={12} color={colors.primary} />
                       <Text style={[styles.vendorBadgeText, { color: colors.primary }]}>
-                        {lookupResult.vendor || lookupResult.supervisorDetails?.brand}
+                        {lookupResult.supplierName || lookupResult.vendor || lookupResult.supervisorDetails?.brand}
                       </Text>
                     </View>
                   ) : null}
                 </View>
 
-                {/* Primary Order Item / Design Name (e.g. Adidas Label) */}
-                <View style={styles.orderDetailRow}>
-                  <Text style={[styles.orderDetailLabel, { color: colors.textSecondary }]}>
-                    Item / Design:
-                  </Text>
-                  <Text style={[styles.orderDetailValue, { color: colors.text, fontWeight: '800' }]}>
-                    {lookupResult.designName || lookupResult.supervisorDetails?.style || lookupResult.materialName || 'Standard Order'}
-                  </Text>
-                </View>
+                {/* Supplier / Vendor Name */}
+                {(lookupResult.supplierName || lookupResult.vendor || lookupResult.supervisorDetails?.brand) ? (
+                  <View style={styles.orderDetailRow}>
+                    <Text style={[styles.orderDetailLabel, { color: colors.textSecondary }]}>
+                      Supplier Name:
+                    </Text>
+                    <Text style={[styles.orderDetailValue, { color: colors.text, fontWeight: '800' }]}>
+                      {lookupResult.supplierName || lookupResult.vendor || lookupResult.supervisorDetails?.brand}
+                    </Text>
+                  </View>
+                ) : null}
 
-                {/* Expected Quantity */}
+                {/* Primary Order Item / Design / Material Name (e.g. iam label) */}
+                {(lookupResult.designName || lookupResult.materialName || lookupResult.supervisorDetails?.style) ? (
+                  <View style={styles.orderDetailRow}>
+                    <Text style={[styles.orderDetailLabel, { color: colors.textSecondary }]}>
+                      Material / Item:
+                    </Text>
+                    <Text style={[styles.orderDetailValue, { color: colors.text, fontWeight: '800' }]}>
+                      {lookupResult.designName || lookupResult.materialName || lookupResult.supervisorDetails?.style}
+                    </Text>
+                  </View>
+                ) : null}
+
+                {/* Expected Quantity / Pieces (e.g. 2000 PCS) */}
                 {(expectedQty || lookupResult.expectedQuantity) ? (
                   <View style={styles.orderDetailRow}>
                     <Text style={[styles.orderDetailLabel, { color: colors.textSecondary }]}>
-                      Expected Qty:
+                      Pieces (Expected Qty):
                     </Text>
-                    <Text style={[styles.orderDetailValue, { color: '#059669', fontWeight: '800' }]}>
+                    <Text style={[styles.orderDetailValue, { color: '#059669', fontWeight: '800', fontSize: 14 }]}>
                       {expectedQty || lookupResult.expectedQuantity} {expectedUnit || lookupResult.expectedUnit || 'PCS'}
+                    </Text>
+                  </View>
+                ) : null}
+
+                {/* Requested By / Prepared By Name */}
+                {lookupResult.requestedBy ? (
+                  <View style={styles.orderDetailRow}>
+                    <Text style={[styles.orderDetailLabel, { color: colors.textSecondary }]}>
+                      Requested By:
+                    </Text>
+                    <Text style={[styles.orderDetailValue, { color: colors.primary, fontWeight: '700' }]}>
+                      {lookupResult.requestedBy}
                     </Text>
                   </View>
                 ) : null}
@@ -607,6 +632,38 @@ export const ConfirmScanSheet: React.FC = () => {
                   </View>
                 ) : null}
 
+                {/* RGP Purpose & Department if available */}
+                {lookupResult.purpose ? (
+                  <View style={styles.orderDetailRow}>
+                    <Text style={[styles.orderDetailLabel, { color: colors.textSecondary }]}>
+                      Purpose:
+                    </Text>
+                    <Text style={[styles.orderDetailValue, { color: colors.text }]}>
+                      {lookupResult.purpose}
+                    </Text>
+                  </View>
+                ) : null}
+                {lookupResult.department ? (
+                  <View style={styles.orderDetailRow}>
+                    <Text style={[styles.orderDetailLabel, { color: colors.textSecondary }]}>
+                      Department:
+                    </Text>
+                    <Text style={[styles.orderDetailValue, { color: colors.text }]}>
+                      {lookupResult.department}
+                    </Text>
+                  </View>
+                ) : null}
+                {lookupResult.expectedReturnDate ? (
+                  <View style={styles.orderDetailRow}>
+                    <Text style={[styles.orderDetailLabel, { color: colors.textSecondary }]}>
+                      Return Date:
+                    </Text>
+                    <Text style={[styles.orderDetailValue, { color: colors.text }]}>
+                      {formatDateSafe(lookupResult.expectedReturnDate, 'MMM d, yyyy')}
+                    </Text>
+                  </View>
+                ) : null}
+
                 {/* Garment / Style / Fabric (from supervisor details if available) */}
                 {lookupResult.supervisorDetails && (lookupResult.supervisorDetails.garment_type || lookupResult.supervisorDetails.fabric) ? (
                   <View style={styles.orderDetailRow}>
@@ -619,17 +676,17 @@ export const ConfirmScanSheet: React.FC = () => {
                   </View>
                 ) : null}
 
-                {/* Line Items List (if order has multiple items, e.g. Adidas labels, tags) */}
+                {/* Line Items List (if order has multiple items, e.g. iam label, tags, 2000 pcs) */}
                 {Array.isArray(lookupResult.items) && lookupResult.items.length > 0 ? (
                   <View style={styles.orderItemsBox}>
                     <Text style={[styles.orderItemsBoxTitle, { color: colors.textSecondary }]}>
-                      ORDER LINE ITEMS ({lookupResult.items.length})
+                      ORDER ITEMS & PIECES ({lookupResult.items.length})
                     </Text>
                     {lookupResult.items.map((item: any, idx: number) => (
                       <View key={idx} style={styles.orderItemLine}>
                         <View style={{ flex: 1 }}>
                           <Text style={[styles.orderItemName, { color: colors.text }]}>
-                            {item.name || item.item_name || 'Item'}
+                            {item.name || item.item_name || 'Material Item'}
                           </Text>
                           {item.department ? (
                             <Text style={{ fontSize: 11, color: colors.textSecondary }}>
@@ -638,7 +695,7 @@ export const ConfirmScanSheet: React.FC = () => {
                           ) : null}
                         </View>
                         <Text style={[styles.orderItemQty, { color: colors.primary }]}>
-                          {item.qty || item.quantity} {item.unit || 'PCS'}
+                          {item.qty || item.quantity || 0} {item.unit || item.uom || 'PCS'}
                         </Text>
                       </View>
                     ))}
@@ -686,10 +743,10 @@ export const ConfirmScanSheet: React.FC = () => {
                         backgroundColor: lookupResult.currentStage === 'CLOSED'
                           ? '#16A34A'
                           : lookupResult.currentStage === 'AT_STORE'
-                          ? '#7C3AED'
-                          : lookupResult.currentStage === 'AT_GATE' || lookupResult.currentStage === 'GATE_IN'
-                          ? '#D97706'
-                          : '#0284C7',
+                            ? '#7C3AED'
+                            : lookupResult.currentStage === 'AT_GATE' || lookupResult.currentStage === 'GATE_IN'
+                              ? '#D97706'
+                              : '#0284C7',
                       },
                     ]}
                   >
@@ -1372,9 +1429,9 @@ export const ConfirmScanSheet: React.FC = () => {
                           styles.segmentOption,
                           isSelected
                             ? [
-                                styles.segmentOptionActive,
-                                { backgroundColor: colors.surface },
-                              ]
+                              styles.segmentOptionActive,
+                              { backgroundColor: colors.surface },
+                            ]
                             : null,
                         ]}
                       >
@@ -1462,7 +1519,7 @@ export const ConfirmScanSheet: React.FC = () => {
                     variant="outline"
                     size="lg"
                     icon={<Ionicons name="lock-closed" size={20} color="#16A34A" />}
-                    onPress={() => {}}
+                    onPress={() => { }}
                   />
                   <Text style={{ textAlign: 'center', fontSize: 12, color: colors.textSecondary }}>
                     Full material received. No further scans allowed for this closed order.
@@ -1473,15 +1530,15 @@ export const ConfirmScanSheet: React.FC = () => {
                   label={
                     isGate
                       ? (selectedStatus === 'pending'
-                          ? 'Confirm Gate Inward (Half/Partial)'
-                          : 'Confirm Gate Inward (Full)')
+                        ? 'Confirm Gate Inward (Half/Partial)'
+                        : 'Confirm Gate Inward (Full)')
                       : lookupResult?.docType === 'RGP'
-                      ? (lookupResult.nextAllowedScan === 'GATE_OUT'
+                        ? (lookupResult.nextAllowedScan === 'GATE_OUT'
                           ? 'Confirm Gate Out'
                           : lookupResult.nextAllowedScan === 'GATE_IN'
-                          ? 'Confirm Gate In'
-                          : 'Confirm Received Material')
-                      : 'Confirm Received Material'
+                            ? 'Confirm Gate In'
+                            : 'Confirm Received Material')
+                        : 'Confirm Received Material'
                   }
                   onPress={handleSave}
                   loading={saving}

@@ -148,7 +148,9 @@ export interface MaterialLookupResponse {
   poNumber?: string | null;
   rgpNumber?: string | null;
   vendor?: string;
+  supplierName?: string;
   designName?: string;
+  requestedBy?: string | null;
   purpose?: string;
   department?: string;
   vehicleNo?: string;
