@@ -1,0 +1,150 @@
+import React from 'react';
+import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import { Ionicons } from '@expo/vector-icons';
+import { useQuery } from '@tanstack/react-query';
+import { StoreHomeScreen } from '../screens/store/StoreHomeScreen';
+import { ComplaintBoxScreen } from '../screens/complaints/ComplaintBoxScreen';
+import { AlertsScreen } from '../screens/notifications/AlertsScreen';
+import { ProfileScreen } from '../screens/profile/ProfileScreen';
+import { notificationsApi } from '../api/endpoints';
+import { useAppTheme } from '../theme';
+
+const Tab = createBottomTabNavigator();
+const DummyScanView = () => null;
+
+export const StoreTabs: React.FC = () => {
+  const { colors, typography } = useAppTheme();
+
+  const { data: notificationsData } = useQuery({
+    queryKey: ['notifications'],
+    queryFn: () => notificationsApi.getNotifications(10),
+    refetchInterval: 15000,
+  });
+
+  const unreadCount = notificationsData?.unread || 0;
+
+  return (
+    <Tab.Navigator
+      screenOptions={{
+        headerStyle: {
+          backgroundColor: colors.surface,
+          elevation: 0,
+          shadowOpacity: 0,
+          borderBottomWidth: 1,
+          borderBottomColor: colors.border,
+        },
+        headerTitleStyle: {
+          color: colors.text,
+          fontSize: typography.fontSize.lg,
+          fontFamily: typography.fontFamily.semiBold,
+        },
+        tabBarStyle: {
+          backgroundColor: colors.surface,
+          borderTopColor: colors.border,
+          borderTopWidth: 1,
+          height: 62,
+          paddingBottom: 8,
+          paddingTop: 6,
+        },
+        tabBarActiveTintColor: '#7C3AED',
+        tabBarInactiveTintColor: colors.textSecondary,
+        tabBarLabelStyle: {
+          fontFamily: typography.fontFamily.medium,
+          fontSize: 11,
+        },
+      }}
+    >
+      <Tab.Screen
+        name="StoreHomeTab"
+        component={StoreHomeScreen}
+        options={{
+          headerShown: false,
+          tabBarLabel: 'Store Inward',
+          tabBarIcon: ({ color, size, focused }) => (
+            <Ionicons
+              name={focused ? 'file-tray-full' : 'file-tray-full-outline'}
+              size={size}
+              color={color}
+            />
+          ),
+        }}
+      />
+
+      <Tab.Screen
+        name="StoreScanTab"
+        component={DummyScanView}
+        options={{
+          tabBarLabel: 'Collect Scan',
+          tabBarIcon: ({ size }) => (
+            <Ionicons name="scan-circle" size={size + 6} color="#7C3AED" />
+          ),
+        }}
+        listeners={({ navigation }) => ({
+          tabPress: (e) => {
+            e.preventDefault();
+            const parent = navigation.getParent();
+            if (parent) {
+              (parent.navigate as (name: string) => void)('Scanner');
+            } else {
+              (navigation.navigate as (name: string) => void)('Scanner');
+            }
+          },
+        })}
+      />
+
+      <Tab.Screen
+        name="ComplaintsTab"
+        component={ComplaintBoxScreen}
+        options={{
+          headerShown: false,
+          tabBarLabel: 'Query Box',
+          tabBarIcon: ({ color, size, focused }) => (
+            <Ionicons
+              name={focused ? 'chatbox-ellipses' : 'chatbox-ellipses-outline'}
+              size={size}
+              color={color}
+            />
+          ),
+        }}
+      />
+
+      <Tab.Screen
+        name="AlertsTab"
+        component={AlertsScreen}
+        options={{
+          headerTitle: 'Store Alerts',
+          tabBarLabel: 'Alerts',
+          tabBarBadge: unreadCount > 0 ? unreadCount : undefined,
+          tabBarBadgeStyle: {
+            backgroundColor: '#DC2626',
+            fontSize: 10,
+            fontWeight: 'bold',
+          },
+          tabBarIcon: ({ color, size, focused }) => (
+            <Ionicons
+              name={focused ? 'notifications' : 'notifications-outline'}
+              size={size}
+              color={color}
+            />
+          ),
+        }}
+      />
+
+      <Tab.Screen
+        name="ProfileTab"
+        component={ProfileScreen}
+        options={{
+          headerShown: false,
+          tabBarLabel: 'Profile',
+          tabBarIcon: ({ color, size, focused }) => (
+            <Ionicons
+              name={focused ? 'person' : 'person-outline'}
+              size={size}
+              color={color}
+            />
+          ),
+        }}
+      />
+    </Tab.Navigator>
+  );
+};

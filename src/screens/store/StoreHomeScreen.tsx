@@ -1,0 +1,879 @@
+import React, { useState, useMemo, useEffect } from 'react';
+import {
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useNavigation } from '@react-navigation/native';
+import { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { RootStackParamList } from '../../navigation/types';
+import { useAppTheme } from '../../theme';
+import { useAuthStore } from '../../store/authStore';
+import { useTrackingStore } from '../../store/trackingStore';
+import { materialsApi, scansApi } from '../../api/endpoints';
+import { Card } from '../../components/Card';
+import { Button } from '../../components/Button';
+import { GateEntryRecord } from '../../api/types';
+import { formatDateSafe } from '../../utils/formatters';
+import { socketService } from '../../services/socketService';
+import { DeliveryReceiptTicks } from '../../components/DeliveryReceiptTicks';
+
+type StoreFilterTab = 'awaiting' | 'in_store' | 'all';
+
+export const StoreHomeScreen: React.FC = () => {
+  const insets = useSafeAreaInsets();
+  const { colors, typography, isDark } = useAppTheme();
+  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const user = useAuthStore((s) => s.user);
+  const queryClient = useQueryClient();
+
+  const [activeFilter, setActiveFilter] = useState<StoreFilterTab>('awaiting');
+
+  // Real-time Socket.IO listener for Store screen
+  useEffect(() => {
+    socketService.connect();
+    const unsub = socketService.onStatusChange(() => {
+      queryClient.invalidateQueries({ queryKey: ['tracking-summary'] });
+      queryClient.invalidateQueries({ queryKey: ['myScans'] });
+    });
+    return () => unsub();
+  }, [queryClient]);
+
+  const { data: supLotsData } = useQuery({
+    queryKey: ['supervisor-lots'],
+    queryFn: () => materialsApi.getSupervisorLots(),
+    staleTime: 60000,
+  });
+
+  const {
+    data: trackingData,
+    isLoading: loadingTracking,
+    refetch: refetchTracking,
+    isRefetching,
+  } = useQuery({
+    queryKey: ['tracking-summary'],
+    queryFn: () => scansApi.getTrackingSummary(),
+    refetchInterval: 10000,
+  });
+
+  const lotSupervisorMap = useMemo(() => {
+    const map: Record<string, string> = {
+      '11028': 'Sanjay',
+      '11030': 'Sanjay',
+      '11033': 'Rohit',
+      '11034': 'Rohit',
+      '11035': 'Sanjay',
+      '11036': 'Monu',
+      '11037': 'Monu',
+      '11038': 'Sonu',
+      '11039': 'Sonu',
+      '11040': 'Sonu',
+      '11042': 'Sanjay',
+      '11043': 'Rohit',
+      '11047': 'Sonu',
+      '11048': 'Sonu',
+      '11049': 'Monu',
+      '11051': 'Sonu',
+      '11052': 'Sanjay',
+      '11055': 'Rohit',
+      '11058': 'Sanjay',
+      '11059': 'Sanjay',
+      '11001': 'Sanjay',
+      '11002': 'Rohit',
+      '11015': 'Sonu',
+      '61001': 'Sanjay',
+      '61002': 'KUNDAN',
+      '61003': 'Sanjay',
+      '61004': 'Sanjay',
+      '61005': 'Rohit',
+      '62001': 'Sanjay',
+      '62002': 'Rohit',
+      '62003': 'Monu',
+      '64001': 'Rohit',
+      '64002': 'Sonu',
+      '64003': 'Sanjay',
+      '64004': 'Monu',
+      '73001': 'Vinay',
+      '73002': 'SANJAY',
+      '73003': 'KUNDAN',
+      '73004': 'VINAY',
+      '73005': 'SAHIB',
+      '73006': 'VINAY',
+      '73007': 'Sanjay',
+    };
+    (supLotsData?.items || []).forEach((row) => {
+      if (row.lotNumber && row.supervisor) {
+        map[row.lotNumber] = row.supervisor;
+        map[`PO-${row.lotNumber}`] = row.supervisor;
+      }
+    });
+    return map;
+  }, [supLotsData]);
+
+  const gateRecords = useTrackingStore((s) => s.gateRecords);
+
+  // Unified production records from Railway MySQL database + zustand store
+  const liveRecords: (GateEntryRecord & { supplier?: string; currentStage?: string })[] = useMemo(() => {
+    const list: (GateEntryRecord & { supplier?: string; currentStage?: string })[] = [];
+    const seenKeys = new Set<string>();
+
+    // 1. Newly created scans in local store
+    for (const rec of gateRecords) {
+      const key = (rec.poNumber || rec.rgpNumber || rec.lotNumber || rec.id).toUpperCase();
+      if (!seenKeys.has(key)) {
+        seenKeys.add(key);
+        list.push(rec);
+      }
+    }
+
+    // 2. Production POs from Railway database
+    if (trackingData?.pos) {
+      for (const po of trackingData.pos) {
+        if (po.gateInwardScan || po.storeScan || po.supervisorScan) {
+          const poKey = (po.poNumber || '').toUpperCase();
+          const cleanDigits = poKey.replace(/[^0-9]/g, '');
+          if (!seenKeys.has(poKey) && !seenKeys.has(cleanDigits)) {
+            seenKeys.add(poKey);
+            seenKeys.add(cleanDigits);
+            const resolvedSup = lotSupervisorMap[cleanDigits] || lotSupervisorMap[poKey] || 'Sanjay';
+
+            // Determine status for store
+            let itemStatus: GateEntryRecord['status'] = 'with_gate_person';
+            if (po.currentStage === 'CLOSED') {
+              itemStatus = 'picked_by_supervisor';
+            } else if (po.currentStage === 'AT_STORE' || po.storeScan) {
+              itemStatus = 'received_by_store';
+            } else if (po.currentStage === 'PARTIAL_RECEIVED') {
+              itemStatus = 'received_by_supervisor';
+            } else {
+              itemStatus = 'with_gate_person';
+            }
+
+            list.push({
+              id: `po-${po.id}`,
+              docType: 'PO',
+              poNumber: po.poNumber,
+              lotNumber: po.poNumber,
+              materialName: po.designName ? `${po.designName} - ${po.vendor}` : (po.vendor || `PO ${po.poNumber}`),
+              quantity: `${po.totalQuantity || 1} ${po.unit || 'PCS'}`,
+              supplier: po.vendor,
+              gateOperatorId: 1,
+              gateOperatorName: po.gateInwardScan?.officer || 'Gate Security',
+              gateScannedAt: po.gateInwardScan?.time || new Date().toISOString(),
+              assignedSupervisorName: resolvedSup,
+              status: itemStatus,
+              currentStage: po.currentStage,
+              storeOperatorName: po.storeScan?.officer,
+              storeScannedAt: po.storeScan?.time,
+              supervisorName: po.supervisorScan?.officer,
+              supervisorScannedAt: po.supervisorScan?.time,
+              notes: (po.storeScan?.note ? `[Store] ${po.storeScan.note} | ` : '') + (po.gateInwardScan?.note || po.status || 'Inward entry registered at Gate.'),
+            });
+          }
+        }
+      }
+    }
+
+    // 3. Production RGPs from Railway database
+    if (trackingData?.rgps) {
+      for (const rgp of trackingData.rgps) {
+        if (rgp.gateInScan || rgp.supervisorScan) {
+          const rgpKey = (rgp.rgpNumber || '').toUpperCase();
+          if (!seenKeys.has(rgpKey)) {
+            seenKeys.add(rgpKey);
+            list.push({
+              id: `rgp-${rgp.id}`,
+              docType: 'RGP',
+              rgpNumber: rgp.rgpNumber,
+              lotNumber: rgp.rgpNumber,
+              materialName: `${rgp.purpose || 'RGP'} - ${rgp.vendor}`,
+              quantity: `${rgp.totalQuantity || 1} ${rgp.unit || 'PCS'}`,
+              supplier: rgp.vendor,
+              gateOperatorId: 1,
+              gateOperatorName: rgp.gateInScan?.officer || 'Gate Security',
+              gateScannedAt: rgp.gateInScan?.time || new Date().toISOString(),
+              assignedSupervisorName: 'Sanjay',
+              status: rgp.currentStage === 'CLOSED'
+                ? 'picked_by_supervisor'
+                : (rgp.currentStage === 'AT_STORE' ? 'received_by_store' : 'with_gate_person'),
+              currentStage: rgp.currentStage,
+              supervisorName: rgp.supervisorScan?.officer,
+              supervisorScannedAt: rgp.supervisorScan?.time,
+              notes: (rgp.supervisorScan?.note ? `${rgp.supervisorScan.note} | ` : '') + (rgp.gateInScan?.note || rgp.status || 'RGP inward registered at Gate.'),
+            });
+          }
+        }
+      }
+    }
+
+    return list;
+  }, [gateRecords, trackingData, lotSupervisorMap]);
+
+  // Buckets
+  const awaitingCollection = useMemo(
+    () => liveRecords.filter((r) => r.status === 'with_gate_person' || r.status === 'arrived_at_gate'),
+    [liveRecords]
+  );
+
+  const inStoreParcels = useMemo(
+    () => liveRecords.filter((r) => r.status === 'received_by_store' || r.status === 'with_store_person'),
+    [liveRecords]
+  );
+
+  const completedParcels = useMemo(
+    () => liveRecords.filter((r) => r.status === 'picked_by_supervisor' || r.status === 'picked_up' || r.status === 'received_by_supervisor'),
+    [liveRecords]
+  );
+
+  const displayedRecords = useMemo(() => {
+    switch (activeFilter) {
+      case 'awaiting':
+        return awaitingCollection;
+      case 'in_store':
+        return inStoreParcels;
+      case 'all':
+      default:
+        return liveRecords;
+    }
+  }, [activeFilter, awaitingCollection, inStoreParcels, liveRecords]);
+
+  return (
+    <View style={[styles.container, { backgroundColor: colors.surfaceSubtle, paddingTop: insets.top }]}>
+      {/* Top Header */}
+      <View style={[styles.header, { borderBottomColor: colors.border }]}>
+        <View style={styles.headerLeft}>
+          <View style={styles.storeBadge}>
+            <Ionicons name="file-tray-full" size={16} color="#7C3AED" />
+            <Text style={styles.storeBadgeText}>STAGE 2/3: STORE INWARD</Text>
+          </View>
+          <Text style={[styles.title, { color: colors.text, fontSize: typography.fontSize.xl }]}>
+            Store Management
+          </Text>
+          <Text style={[styles.subtitle, { color: colors.textSecondary, fontSize: typography.fontSize.sm }]}>
+            {user?.name || 'Store Manager'} • Collect parcels & handover
+          </Text>
+        </View>
+
+        <View style={styles.headerRight}>
+          <Pressable
+            onPress={() => navigation.navigate('WorkflowTracker', {})}
+            style={[styles.diagramBtn, { borderColor: '#7C3AED', backgroundColor: isDark ? '#2E1065' : '#F5F3FF' }]}
+          >
+            <Ionicons name="git-network-outline" size={16} color="#7C3AED" />
+            <Text style={[styles.diagramBtnText, { color: '#7C3AED' }]}>Diagram</Text>
+          </Pressable>
+          <Pressable
+            onPress={() => refetchTracking()}
+            hitSlop={8}
+            style={[styles.iconButton, { backgroundColor: colors.surfaceSubtle }]}
+          >
+            <Ionicons
+              name="refresh"
+              size={18}
+              color={isRefetching ? '#7C3AED' : colors.textSecondary}
+            />
+          </Pressable>
+        </View>
+      </View>
+
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.scrollContent}
+        refreshControl={
+          <RefreshControl
+            refreshing={loadingTracking || isRefetching}
+            onRefresh={() => {
+              refetchTracking();
+            }}
+            colors={['#7C3AED']}
+            tintColor="#7C3AED"
+          />
+        }
+      >
+        {/* Hero Scan Button */}
+        <Card variant="elevated" padding={16} style={[styles.heroCard, { borderColor: '#7C3AED' }]}>
+          <View style={styles.heroHeader}>
+            <View style={styles.heroIconBox}>
+              <Ionicons name="scan-circle" size={32} color="#7C3AED" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.heroTitle, { color: colors.text }]}>
+                Collect Parcel From Gate
+              </Text>
+              <Text style={[styles.heroSubtitle, { color: colors.textSecondary }]}>
+                Material arrived at factory gate. Scan barcode to inward parcel into Store.
+              </Text>
+            </View>
+          </View>
+
+          <Button
+            label="Open Scanner (Collect from Gate)"
+            onPress={() => navigation.navigate('Scanner')}
+            variant="primary"
+            size="lg"
+            style={{ backgroundColor: '#7C3AED', marginTop: 12 }}
+            icon={<Ionicons name="barcode-outline" size={20} color="#FFFFFF" />}
+          />
+        </Card>
+
+        {/* 3 Metric Cards */}
+        <View style={styles.metricsRow}>
+          <Pressable
+            onPress={() => setActiveFilter('awaiting')}
+            style={[
+              styles.metricCard,
+              { backgroundColor: colors.surface, borderColor: activeFilter === 'awaiting' ? '#EAB308' : colors.border },
+            ]}
+          >
+            <View style={styles.metricHeader}>
+              <View style={[styles.metricDot, { backgroundColor: '#EAB308' }]} />
+              <Ionicons name="time-outline" size={16} color="#EAB308" />
+            </View>
+            <Text style={[styles.metricCount, { color: colors.text }]}>
+              {awaitingCollection.length}
+            </Text>
+            <Text style={[styles.metricLabel, { color: colors.textSecondary }]}>
+              At Gate (Collect)
+            </Text>
+          </Pressable>
+
+          <Pressable
+            onPress={() => setActiveFilter('in_store')}
+            style={[
+              styles.metricCard,
+              { backgroundColor: colors.surface, borderColor: activeFilter === 'in_store' ? '#7C3AED' : colors.border },
+            ]}
+          >
+            <View style={styles.metricHeader}>
+              <View style={[styles.metricDot, { backgroundColor: '#7C3AED' }]} />
+              <Ionicons name="file-tray-full-outline" size={16} color="#7C3AED" />
+            </View>
+            <Text style={[styles.metricCount, { color: colors.text }]}>
+              {inStoreParcels.length}
+            </Text>
+            <Text style={[styles.metricLabel, { color: colors.textSecondary }]}>
+              In Store (Ready)
+            </Text>
+          </Pressable>
+
+          <Pressable
+            onPress={() => setActiveFilter('all')}
+            style={[
+              styles.metricCard,
+              { backgroundColor: colors.surface, borderColor: activeFilter === 'all' ? '#16A34A' : colors.border },
+            ]}
+          >
+            <View style={styles.metricHeader}>
+              <View style={[styles.metricDot, { backgroundColor: '#16A34A' }]} />
+              <Ionicons name="checkmark-done-circle-outline" size={16} color="#16A34A" />
+            </View>
+            <Text style={[styles.metricCount, { color: colors.text }]}>
+              {completedParcels.length}
+            </Text>
+            <Text style={[styles.metricLabel, { color: colors.textSecondary }]}>
+              Handed Over
+            </Text>
+          </Pressable>
+        </View>
+
+        {/* Filter Tabs */}
+        <View style={styles.tabsContainer}>
+          <Pressable
+            onPress={() => setActiveFilter('awaiting')}
+            style={[
+              styles.tabPill,
+              activeFilter === 'awaiting' && { backgroundColor: '#7C3AED', borderColor: '#7C3AED' },
+            ]}
+          >
+            <Text
+              style={[
+                styles.tabText,
+                { color: activeFilter === 'awaiting' ? '#FFFFFF' : colors.textSecondary },
+              ]}
+            >
+              ⏳ Awaiting Collection ({awaitingCollection.length})
+            </Text>
+          </Pressable>
+
+          <Pressable
+            onPress={() => setActiveFilter('in_store')}
+            style={[
+              styles.tabPill,
+              activeFilter === 'in_store' && { backgroundColor: '#7C3AED', borderColor: '#7C3AED' },
+            ]}
+          >
+            <Text
+              style={[
+                styles.tabText,
+                { color: activeFilter === 'in_store' ? '#FFFFFF' : colors.textSecondary },
+              ]}
+            >
+              📦 In Store ({inStoreParcels.length})
+            </Text>
+          </Pressable>
+
+          <Pressable
+            onPress={() => setActiveFilter('all')}
+            style={[
+              styles.tabPill,
+              activeFilter === 'all' && { backgroundColor: '#7C3AED', borderColor: '#7C3AED' },
+            ]}
+          >
+            <Text
+              style={[
+                styles.tabText,
+                { color: activeFilter === 'all' ? '#FFFFFF' : colors.textSecondary },
+              ]}
+            >
+              All Parcels ({liveRecords.length})
+            </Text>
+          </Pressable>
+        </View>
+
+        {/* List of Parcels */}
+        <View style={styles.listSection}>
+          {displayedRecords.length === 0 ? (
+            <Card variant="subtle" padding={28} style={styles.emptyCard}>
+              <Ionicons name="cube-outline" size={44} color={colors.textSecondary} />
+              <Text style={[styles.emptyTitle, { color: colors.text }]}>
+                {activeFilter === 'awaiting'
+                  ? 'No Parcels Waiting at Gate'
+                  : activeFilter === 'in_store'
+                  ? 'No Parcels Currently in Store'
+                  : 'No Records Found'}
+              </Text>
+              <Text style={[styles.emptySubtitle, { color: colors.textSecondary }]}>
+                {activeFilter === 'awaiting'
+                  ? 'When Gate Security scans incoming materials, they will appear here instantly for collection.'
+                  : 'Collect parcels from the gate to manage handovers to supervisors.'}
+              </Text>
+            </Card>
+          ) : (
+            displayedRecords.map((item) => {
+              const isWaitingGate = item.status === 'with_gate_person' || item.status === 'arrived_at_gate';
+              const isInStore = item.status === 'received_by_store' || item.status === 'with_store_person';
+              const isClosed = item.status === 'picked_by_supervisor' || item.status === 'picked_up' || item.currentStage === 'CLOSED';
+              const displayLot = item.poNumber || item.rgpNumber || item.lotNumber;
+
+              return (
+                <Card key={item.id} variant="elevated" padding={14} style={styles.parcelCard}>
+                  {/* Top Row: Doc Type, Lot Number, Status Badge */}
+                  <View style={styles.cardTopRow}>
+                    <View style={styles.cardIdGroup}>
+                      <View
+                        style={[
+                          styles.docTypeBadge,
+                          { backgroundColor: item.docType === 'RGP' ? '#7C3AED' : '#2563EB' },
+                        ]}
+                      >
+                        <Text style={styles.docTypeBadgeText}>{item.docType || 'PO'}</Text>
+                      </View>
+                      <Text style={[styles.cardIdText, { color: colors.text }]}>{displayLot}</Text>
+                    </View>
+
+                    <View
+                      style={[
+                        styles.statusBadge,
+                        {
+                          backgroundColor: isClosed
+                            ? '#DCFCE7'
+                            : isInStore
+                            ? '#F3E8FF'
+                            : '#FEF3C7',
+                        },
+                      ]}
+                    >
+                      <Ionicons
+                        name={isClosed ? 'checkmark-circle' : isInStore ? 'file-tray-full' : 'time'}
+                        size={12}
+                        color={isClosed ? '#16A34A' : isInStore ? '#7C3AED' : '#D97706'}
+                      />
+                      <Text
+                        style={[
+                          styles.statusBadgeText,
+                          { color: isClosed ? '#16A34A' : isInStore ? '#7C3AED' : '#D97706' },
+                        ]}
+                      >
+                        {isClosed ? 'Closed' : isInStore ? 'In Store' : 'At Gate (Collect)'}
+                      </Text>
+                    </View>
+                  </View>
+
+                  {/* Material Name & Quantity */}
+                  <Text style={[styles.materialTitle, { color: colors.text }]} numberOfLines={2}>
+                    {item.materialName}
+                  </Text>
+
+                  {/* Details Grid */}
+                  <View style={[styles.detailsBox, { backgroundColor: colors.surfaceSubtle }]}>
+                    <View style={styles.detailRow}>
+                      <Ionicons name="cube-outline" size={14} color={colors.textSecondary} />
+                      <Text style={[styles.detailKey, { color: colors.textSecondary }]}>Qty:</Text>
+                      <Text style={[styles.detailVal, { color: colors.text }]}>{item.quantity || '1 BOX'}</Text>
+                    </View>
+
+                    <View style={styles.detailRow}>
+                      <Ionicons name="shield-checkmark-outline" size={14} color={colors.textSecondary} />
+                      <Text style={[styles.detailKey, { color: colors.textSecondary }]}>Gate Inward:</Text>
+                      <Text style={[styles.detailVal, { color: colors.text }]} numberOfLines={1}>
+                        {item.gateOperatorName} ({formatDateSafe(item.gateScannedAt, 'MMM d, h:mm a')})
+                      </Text>
+                    </View>
+
+                    <View style={styles.detailRow}>
+                      <Ionicons name="person-outline" size={14} color={colors.textSecondary} />
+                      <Text style={[styles.detailKey, { color: colors.textSecondary }]}>Supervisor:</Text>
+                      <Text style={[styles.detailVal, { color: '#7C3AED', fontWeight: '700' }]}>
+                        {item.assignedSupervisorName || 'Sanjay'}
+                      </Text>
+                    </View>
+
+                    {item.storeOperatorName ? (
+                      <View style={styles.detailRow}>
+                        <Ionicons name="checkmark-done" size={14} color="#7C3AED" />
+                        <Text style={[styles.detailKey, { color: '#7C3AED' }]}>Store Collected:</Text>
+                        <Text style={[styles.detailVal, { color: colors.text }]} numberOfLines={1}>
+                          {item.storeOperatorName} ({formatDateSafe(item.storeScannedAt, 'MMM d, h:mm a')})
+                        </Text>
+                      </View>
+                    ) : null}
+                  </View>
+
+                  {/* WhatsApp Delivery Receipts (✓, ✓✓, ✓✓) */}
+                  <View
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      paddingHorizontal: 10,
+                      paddingVertical: 5,
+                      backgroundColor: colors.surfaceSubtle,
+                      borderRadius: 6,
+                      marginBottom: 10,
+                    }}
+                  >
+                    <DeliveryReceiptTicks
+                      status={isClosed ? 'acknowledged' : (isInStore ? 'delivered' : 'pending')}
+                      acknowledgedByName={item.assignedSupervisorName || 'Supervisor'}
+                      size={14}
+                    />
+                    <Text style={{ fontSize: 10, color: colors.textSecondary }}>
+                      {isClosed ? 'Closed by Sup' : (isInStore ? 'In Store' : 'At Gate')}
+                    </Text>
+                  </View>
+
+                  {/* Action Buttons */}
+                  <View style={styles.cardActions}>
+                    {isWaitingGate ? (
+                      <Button
+                        label="Collect from Gate (Scan/Inward)"
+                        onPress={() => navigation.navigate('ConfirmScan', { lotNumber: displayLot })}
+                        variant="primary"
+                        size="sm"
+                        style={{ backgroundColor: '#7C3AED', flex: 1 }}
+                        icon={<Ionicons name="file-tray-full-outline" size={16} color="#FFFFFF" />}
+                      />
+                    ) : isInStore ? (
+                      <View style={styles.handoverReadyBox}>
+                        <Ionicons name="checkmark-circle" size={16} color="#7C3AED" />
+                        <Text style={styles.handoverReadyText}>
+                          Ready for Supervisor {item.assignedSupervisorName || 'Sanjay'} to pickup
+                        </Text>
+                      </View>
+                    ) : (
+                      <View style={styles.closedBox}>
+                        <Ionicons name="checkmark-done" size={16} color="#16A34A" />
+                        <Text style={styles.closedText}>
+                          Verified & Closed by Supervisor {item.supervisorName || ''}
+                        </Text>
+                      </View>
+                    )}
+
+                    <Pressable
+                      onPress={() => navigation.navigate('WorkflowTracker', { poOrRgp: displayLot })}
+                      style={[styles.diagramMiniBtn, { borderColor: colors.border }]}
+                    >
+                      <Ionicons name="git-network-outline" size={16} color={colors.textSecondary} />
+                    </Pressable>
+                  </View>
+                </Card>
+              );
+            })
+          )}
+        </View>
+      </ScrollView>
+    </View>
+  );
+};
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+  },
+  header: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+  },
+  headerLeft: {
+    flex: 1,
+  },
+  storeBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginBottom: 4,
+  },
+  storeBadgeText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#7C3AED',
+    letterSpacing: 0.6,
+  },
+  title: {
+    fontWeight: '800',
+  },
+  subtitle: {
+    marginTop: 2,
+  },
+  headerRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  diagramBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+    borderRadius: 8,
+    borderWidth: 1,
+  },
+  diagramBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  iconButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  scrollContent: {
+    padding: 16,
+    paddingBottom: 40,
+  },
+  heroCard: {
+    borderRadius: 14,
+    borderWidth: 1.5,
+    marginBottom: 16,
+  },
+  heroHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  heroIconBox: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: '#F3E8FF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  heroTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+  },
+  heroSubtitle: {
+    fontSize: 12,
+    marginTop: 2,
+    lineHeight: 16,
+  },
+  metricsRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginBottom: 16,
+  },
+  metricCard: {
+    flex: 1,
+    padding: 12,
+    borderRadius: 12,
+    borderWidth: 1.5,
+  },
+  metricHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 6,
+  },
+  metricDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+  },
+  metricCount: {
+    fontSize: 22,
+    fontWeight: '800',
+  },
+  metricLabel: {
+    fontSize: 11,
+    fontWeight: '600',
+    marginTop: 2,
+  },
+  tabsContainer: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 16,
+  },
+  tabPill: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  tabText: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  listSection: {
+    gap: 12,
+  },
+  emptyCard: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 36,
+    gap: 8,
+  },
+  emptyTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  emptySubtitle: {
+    fontSize: 13,
+    textAlign: 'center',
+    paddingHorizontal: 16,
+    lineHeight: 18,
+  },
+  parcelCard: {
+    borderRadius: 14,
+    gap: 8,
+  },
+  cardTopRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  cardIdGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  docTypeBadge: {
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4,
+  },
+  docTypeBadgeText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#FFFFFF',
+  },
+  cardIdText: {
+    fontSize: 15,
+    fontWeight: '800',
+  },
+  statusBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 12,
+  },
+  statusBadgeText: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  materialTitle: {
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  detailsBox: {
+    padding: 10,
+    borderRadius: 8,
+    gap: 5,
+  },
+  detailRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  detailKey: {
+    fontSize: 12,
+    fontWeight: '500',
+  },
+  detailVal: {
+    fontSize: 12,
+    fontWeight: '600',
+    flex: 1,
+  },
+  cardActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 4,
+  },
+  handoverReadyBox: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    borderRadius: 8,
+    backgroundColor: '#F3E8FF',
+  },
+  handoverReadyText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#7C3AED',
+    flex: 1,
+  },
+  closedBox: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    borderRadius: 8,
+    backgroundColor: '#DCFCE7',
+  },
+  closedText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#16A34A',
+    flex: 1,
+  },
+  diagramMiniBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 8,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+});

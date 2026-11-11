@@ -1,0 +1,251 @@
+import { apiClient } from './client';
+import {
+  AdminScansResponse,
+  AuthResponse,
+  ComponentLotItem,
+  ComponentLotsResponse,
+  CreateScanPayload,
+  CreateScanResponse,
+  DashboardSummaryResponse,
+  MaterialDetailResponse,
+  MaterialLookupResponse,
+  MyScansResponse,
+  NotificationsResponse,
+  ScanStatus,
+  User,
+  UserRole,
+  UsersResponse,
+} from './types';
+
+export const authApi = {
+  register: async (payload: { name: string; email: string; password: string; role?: UserRole }): Promise<AuthResponse> => {
+    const res = await apiClient.post<AuthResponse>('/auth/register', payload);
+    return res.data;
+  },
+
+  login: async (payload: { email: string; password: string }): Promise<AuthResponse> => {
+    const res = await apiClient.post<AuthResponse>('/auth/login', payload);
+    return res.data;
+  },
+
+  logout: async (refreshToken?: string | null): Promise<{ ok: boolean }> => {
+    const res = await apiClient.post<{ ok: boolean }>('/auth/logout', { refreshToken });
+    return res.data;
+  },
+
+  getMe: async (): Promise<{ user: User }> => {
+    const res = await apiClient.get<{ user: User }>('/auth/me');
+    return res.data;
+  },
+
+  changePassword: async (payload: { currentPassword: string; newPassword: string }): Promise<{ ok: boolean }> => {
+    const res = await apiClient.patch<{ ok: boolean }>('/auth/password', payload);
+    return res.data;
+  },
+
+  switchRole: async (role: UserRole): Promise<AuthResponse> => {
+    const res = await apiClient.post<AuthResponse>('/auth/switch-role', { role });
+    return res.data;
+  },
+};
+
+export const scansApi = {
+  createScan: async (payload: CreateScanPayload): Promise<CreateScanResponse> => {
+    const res = await apiClient.post<CreateScanResponse>('/scans', payload);
+    return res.data;
+  },
+
+  getMyScans: async (params?: {
+    status?: ScanStatus;
+    page?: number;
+    limit?: number;
+  }): Promise<MyScansResponse> => {
+    const res = await apiClient.get<MyScansResponse>('/scans/my', { params });
+    return res.data;
+  },
+
+  getAdminScans: async (params?: {
+    q?: string;
+    status?: ScanStatus;
+    userId?: number;
+    from?: string;
+    to?: string;
+    page?: number;
+    limit?: number;
+  }): Promise<AdminScansResponse> => {
+    const res = await apiClient.get<AdminScansResponse>('/scans', { params });
+    return res.data;
+  },
+
+  getAuditLogs: async (params?: {
+    eventType?: string;
+    lotNumber?: string;
+    userId?: number;
+    page?: number;
+    limit?: number;
+  }): Promise<{ items: any[]; total: number; page: number; hasMore: boolean }> => {
+    const res = await apiClient.get('/scans/audit', { params });
+    return res.data;
+  },
+
+  getTrackingSummary: async (): Promise<import('./types').TrackingSummaryResponse> => {
+    const res = await apiClient.get<import('./types').TrackingSummaryResponse>('/scans/tracking-summary');
+    return res.data;
+  },
+
+  closePo: async (poNumber: string, reason?: string): Promise<{ success: boolean; message: string }> => {
+    const res = await apiClient.post('/scans/close-po', { poNumber, reason });
+    return res.data;
+  },
+
+  closeRgp: async (rgpNo: string, reason?: string): Promise<{ success: boolean; message: string }> => {
+    const res = await apiClient.post('/scans/close-rgp', { rgpNo, reason });
+    return res.data;
+  },
+};
+
+export const materialsApi = {
+  lookup: async (lot: string): Promise<MaterialLookupResponse> => {
+    const res = await apiClient.get<MaterialLookupResponse>(`/materials/lookup/${encodeURIComponent(lot)}`);
+    return res.data;
+  },
+
+  getSupervisorLots: async (): Promise<{ items: Array<{ lotNumber: string; supervisor: string; fabric?: string; garmentType?: string; style?: string; brand?: string; cuttingQty?: number }> }> => {
+    const res = await apiClient.get('/materials/supervisor-lots');
+    return res.data;
+  },
+
+  getDetail: async (lot: string): Promise<MaterialDetailResponse> => {
+    const res = await apiClient.get<MaterialDetailResponse>(`/materials/${encodeURIComponent(lot)}`);
+    return res.data;
+  },
+};
+
+export const dashboardApi = {
+  getSummary: async (): Promise<DashboardSummaryResponse> => {
+    const res = await apiClient.get<DashboardSummaryResponse>('/dashboard/summary');
+    return res.data;
+  },
+};
+
+export const usersApi = {
+  getUsers: async (): Promise<UsersResponse> => {
+    const res = await apiClient.get<UsersResponse>('/users');
+    return res.data;
+  },
+
+  updateRole: async (id: number, role: UserRole): Promise<{ ok: boolean }> => {
+    const res = await apiClient.patch<{ ok: boolean }>(`/users/${id}/role`, { role });
+    return res.data;
+  },
+
+  updateActive: async (id: number, isActive: boolean): Promise<{ ok: boolean }> => {
+    const res = await apiClient.patch<{ ok: boolean }>(`/users/${id}/active`, { isActive });
+    return res.data;
+  },
+};
+
+export const notificationsApi = {
+  getNotifications: async (limit = 50): Promise<NotificationsResponse> => {
+    const res = await apiClient.get<NotificationsResponse>('/notifications', { params: { limit } });
+    return res.data;
+  },
+
+  markRead: async (id: number): Promise<{ ok: boolean }> => {
+    const res = await apiClient.patch<{ ok: boolean }>(`/notifications/${id}/read`);
+    return res.data;
+  },
+
+  markAllRead: async (): Promise<{ ok: boolean }> => {
+    const res = await apiClient.patch<{ ok: boolean }>('/notifications/read-all');
+    return res.data;
+  },
+
+  registerFcmToken: async (token: string, platform?: string, deviceName?: string): Promise<{ ok: boolean }> => {
+    const res = await apiClient.post<{ ok: boolean }>('/notifications/fcm-token', { token, platform, deviceName });
+    return res.data;
+  },
+
+  deleteNotification: async (id: number): Promise<{ ok: boolean }> => {
+    const res = await apiClient.delete<{ ok: boolean }>(`/notifications/${id}`);
+    return res.data;
+  },
+
+  clearAllNotifications: async (): Promise<{ ok: boolean; deletedCount: number }> => {
+    const res = await apiClient.delete<{ ok: boolean; deletedCount: number }>('/notifications/clear-all');
+    return res.data;
+  },
+
+  createNotification: async (payload: {
+    role?: 'supervisor' | 'gate' | 'store' | 'admin' | 'user';
+    title: string;
+    message: string;
+    lotNumber?: string;
+  }): Promise<{ ok: boolean }> => {
+    const res = await apiClient.post<{ ok: boolean }>('/notifications', payload);
+    return res.data;
+  },
+
+  sync: async (payload: {
+    lastSyncTimestamp?: string;
+    offlineScans?: any[];
+    offlineAcks?: any[];
+  }): Promise<{
+    success: boolean;
+    serverTimestamp: string;
+    syncedScans: any[];
+    syncedAcks: any[];
+    missedNotifications: any[];
+  }> => {
+    const res = await apiClient.post('/notifications/sync', payload);
+    return res.data;
+  },
+
+  acknowledge: async (id: number): Promise<{ ok: boolean }> => {
+    const res = await apiClient.post<{ ok: boolean }>(`/notifications/${id}/acknowledge`);
+    return res.data;
+  },
+
+  acknowledgeEvent: async (payload: { eventId?: string; lotNumber?: string; queueId?: number }): Promise<{ ok: boolean; status: string; acknowledgedAt?: string }> => {
+    const res = await apiClient.post<{ ok: boolean; status: string; acknowledgedAt?: string }>('/notifications/acknowledge', payload);
+    return res.data;
+  },
+
+  markDelivered: async (payload: { eventId?: string; lotNumber?: string; queueId?: number }): Promise<{ ok: boolean; status: string }> => {
+    const res = await apiClient.post<{ ok: boolean; status: string }>('/notifications/delivered', payload);
+    return res.data;
+  },
+
+  getMissed: async (params?: { lastSyncTime?: string }): Promise<{ items: any[]; serverTimestamp: string }> => {
+    const res = await apiClient.get<{ items: any[]; serverTimestamp: string }>('/notifications/missed', { params });
+    return res.data;
+  },
+
+  acknowledgeLot: async (lotNumber: string): Promise<{ ok: boolean; acknowledgedCount: number }> => {
+    const res = await apiClient.post<{ ok: boolean; acknowledgedCount: number }>('/notifications/ack-lot', { lotNumber });
+    return res.data;
+  },
+
+  notifySupervisor: async (payload: {
+    lotNumber: string;
+    supervisorName?: string;
+    note?: string;
+    supplierName?: string;
+    materialName?: string;
+  }): Promise<{ ok: boolean; eventId: string; message: string }> => {
+    const res = await apiClient.post<{ ok: boolean; eventId: string; message: string }>('/notifications/notify-supervisor', payload);
+    return res.data;
+  },
+};
+
+export const componentsApi = {
+  getComponentLots: async (params?: {
+    search?: string;
+    status?: string;
+    page?: number;
+    limit?: number;
+  }): Promise<ComponentLotsResponse> => {
+    const res = await apiClient.get<ComponentLotsResponse>('/components', { params });
+    return res.data;
+  },
+};

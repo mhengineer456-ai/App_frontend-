@@ -1,0 +1,463 @@
+export type UserRole = 'admin' | 'supervisor' | 'store' | 'gate' | 'user';
+
+export type ScanStatus = 'pending' | 'in_progress' | 'completed' | 'closed';
+
+export type ScanStage =
+  | 'GATE_INWARD'
+  | 'GATE_OUT'
+  | 'GATE_IN'
+  | 'STORE_INWARD'
+  | 'SUPERVISOR_PICKUP'
+  | 'SUPERVISOR_INWARD';
+
+export type DocType = 'PO' | 'RGP' | 'LOT';
+
+export interface GateEntryRecord {
+  id: string;
+  docType?: DocType;
+  poNumber?: string;
+  lotNumber: string;
+  rgpNumber?: string;
+  materialName: string;
+  quantity?: string;
+  gateOperatorId: number;
+  gateOperatorName: string;
+  gateScannedAt: string;
+  assignedSupervisorName: string;
+  status:
+    | 'with_gate_person'
+    | 'with_store_person'
+    | 'received_by_store'
+    | 'received_by_supervisor'
+    | 'picked_up'
+    | 'arrived_at_gate'
+    | 'picked_by_supervisor'
+    | 'issue_flagged'
+    | 'closed'
+    | 'gate_out';
+  scanStage?: ScanStage;
+  storeOperatorId?: number;
+  storeOperatorName?: string;
+  storeScannedAt?: string;
+  supervisorId?: number;
+  supervisorName?: string;
+  supervisorReceivedAt?: string;
+  pickupId?: string;
+  pickedUpAt?: string;
+  supervisorScannedAt?: string;
+  notes?: string;
+}
+
+export interface ComplaintItem {
+  id: string;
+  poNumber: string;
+  lotNumber?: string;
+  reporterName: string;
+  supervisorName: string;
+  issueCategory: string;
+  comment: string;
+  status: 'open' | 'in_review' | 'resolved';
+  createdAt: string;
+}
+
+export interface User {
+  id: number;
+  name: string;
+  email: string;
+  role: UserRole;
+  baseRole?: UserRole;
+  isActive?: boolean;
+  scanCount?: number;
+  createdAt?: string;
+}
+
+export interface AuthTokens {
+  accessToken: string;
+  refreshToken: string;
+}
+
+export interface AuthResponse {
+  user: User;
+  accessToken: string;
+  refreshToken: string;
+}
+
+export interface ScanItem {
+  id: number;
+  lotNumber: string;
+  materialName: string;
+  status: ScanStatus;
+  scanStage?: ScanStage | null;
+  note?: string | null;
+  eventId?: string | null;
+  deliveryStatus?: 'pending' | 'delivered' | 'acknowledged';
+  deliveredAt?: string | null;
+  acknowledgedAt?: string | null;
+  acknowledgedByName?: string | null;
+  createdAt: string;
+  scannedById: number;
+  scannedByName: string;
+}
+
+export interface CreateScanPayload {
+  lotNumber: string;
+  materialName?: string;
+  status: ScanStatus | 'Closed';
+  note?: string;
+  scanStage?: ScanStage;
+  docType?: DocType;
+}
+
+export interface CreateScanResponse {
+  scan: ScanItem;
+  rescanned: boolean;
+  duplicate?: boolean;
+  stage?: ScanStage;
+  closed?: boolean;
+  message?: string;
+  completedBy?: string;
+  completedAt?: string;
+}
+
+export interface MyScansStats {
+  total: number;
+  completed: number;
+  inProgress: number;
+  pending: number;
+}
+
+export interface MyScansResponse {
+  items: ScanItem[];
+  page: number;
+  hasMore: boolean;
+  stats: MyScansStats;
+}
+
+export interface AdminScansResponse {
+  items: ScanItem[];
+  page: number;
+  hasMore: boolean;
+}
+
+export interface MaterialLookupResponse {
+  exists: boolean;
+  docType?: DocType;
+  lotNumber?: string;
+  materialName?: string;
+  status?: ScanStatus | string;
+  poNumber?: string | null;
+  rgpNumber?: string | null;
+  vendor?: string;
+  designName?: string;
+  purpose?: string;
+  department?: string;
+  vehicleNo?: string;
+  date?: string | null;
+  expectedReturnDate?: string | null;
+  expectedQuantity?: number | null;
+  expectedUnit?: string | null;
+  items?: any[];
+  currentStage?: 'GENERATED' | 'AT_GATE' | 'AT_STORE' | 'GATE_OUT' | 'GATE_IN' | 'PARTIAL_RECEIVED' | 'CLOSED';
+  nextAllowedScan?: ScanStage | null;
+  isFullyReceived?: boolean;
+  isPartialReceived?: boolean;
+  closedBy?: string | null;
+  closedAt?: string | null;
+  scanHistory?: any[];
+  gateInwardScan?: any;
+  storeScan?: any;
+  gateOutScan?: any;
+  gateInScan?: any;
+  supervisorScan?: any;
+  supervisor?: string | null;
+  supervisorDetails?: any | null;
+}
+
+export interface POTrackingItem {
+  id: string;
+  docType: 'PO';
+  poNumber: string;
+  lotNumber: string;
+  vendor: string;
+  designName?: string;
+  designCategory?: string;
+  date?: string;
+  status: string;
+  currentStage: 'GENERATED' | 'AT_GATE' | 'AT_STORE' | 'PARTIAL_RECEIVED' | 'CLOSED';
+  totalStages: number;
+  currentStep: number;
+  progressPercent: number;
+  totalQuantity: number;
+  unit: string;
+  itemsCount: number;
+  gateInwardScan?: {
+    officer: string;
+    time: string;
+    note?: string;
+    status?: string;
+    eventId?: string | null;
+    deliveryStatus?: DeliveryReceiptStatus;
+    deliveredAt?: string | null;
+    acknowledgedAt?: string | null;
+    acknowledgedByName?: string | null;
+  } | null;
+  storeScan?: {
+    officer: string;
+    time: string;
+    note?: string;
+    status?: string;
+    eventId?: string | null;
+    deliveryStatus?: DeliveryReceiptStatus;
+    deliveredAt?: string | null;
+    acknowledgedAt?: string | null;
+    acknowledgedByName?: string | null;
+  } | null;
+  supervisorScan?: {
+    officer: string;
+    time: string;
+    note?: string;
+    status?: string;
+    eventId?: string | null;
+    deliveryStatus?: DeliveryReceiptStatus;
+    deliveredAt?: string | null;
+    acknowledgedAt?: string | null;
+    acknowledgedByName?: string | null;
+  } | null;
+  historyCount: number;
+}
+
+export interface RGPTrackingItem {
+  id: string;
+  docType: 'RGP';
+  rgpNumber: string;
+  lotNumber: string;
+  vendor: string;
+  purpose?: string;
+  department?: string;
+  vehicleNo?: string;
+  date?: string;
+  expectedReturnDate?: string;
+  status: string;
+  currentStage: 'GENERATED' | 'AT_GATE' | 'AT_STORE' | 'GATE_OUT' | 'GATE_IN' | 'PARTIAL_RECEIVED' | 'CLOSED';
+  totalStages: number;
+  currentStep: number;
+  progressPercent: number;
+  totalQuantity: number;
+  unit: string;
+  itemsCount: number;
+  gateOutScan?: {
+    officer: string;
+    time: string;
+    note?: string;
+    status?: string;
+    eventId?: string | null;
+    deliveryStatus?: DeliveryReceiptStatus;
+    deliveredAt?: string | null;
+    acknowledgedAt?: string | null;
+    acknowledgedByName?: string | null;
+  } | null;
+  gateInScan?: {
+    officer: string;
+    time: string;
+    note?: string;
+    status?: string;
+    eventId?: string | null;
+    deliveryStatus?: DeliveryReceiptStatus;
+    deliveredAt?: string | null;
+    acknowledgedAt?: string | null;
+    acknowledgedByName?: string | null;
+  } | null;
+  storeScan?: {
+    officer: string;
+    time: string;
+    note?: string;
+    status?: string;
+    eventId?: string | null;
+    deliveryStatus?: DeliveryReceiptStatus;
+    deliveredAt?: string | null;
+    acknowledgedAt?: string | null;
+    acknowledgedByName?: string | null;
+  } | null;
+  supervisorScan?: {
+    officer: string;
+    time: string;
+    note?: string;
+    status?: string;
+    eventId?: string | null;
+    deliveryStatus?: DeliveryReceiptStatus;
+    deliveredAt?: string | null;
+    acknowledgedAt?: string | null;
+    acknowledgedByName?: string | null;
+  } | null;
+  historyCount: number;
+}
+
+export interface TrackingSummaryResponse {
+  pos: POTrackingItem[];
+  rgps: RGPTrackingItem[];
+  totalPos: number;
+  totalRgps: number;
+  activePos: number;
+  closedPos: number;
+  activeRgps: number;
+  closedRgps: number;
+}
+
+export interface MaterialHistoryItem {
+  id: number;
+  status: ScanStatus;
+  note: string | null;
+  createdAt: string;
+  scannedByName: string;
+  isRescan: boolean;
+}
+
+export interface MaterialDetailResponse {
+  material: {
+    id: number;
+    lotNumber: string;
+    materialName: string;
+    status: ScanStatus;
+    scanCount: number;
+    lastScannedAt: string | null;
+    lastScannedByName: string | null;
+  };
+  history: MaterialHistoryItem[];
+}
+
+export interface DashboardDayStat {
+  day: string;
+  count: number;
+}
+
+export interface TopScanner {
+  id: number;
+  name: string;
+  count: number;
+}
+
+export interface RecentScan {
+  id: number;
+  lotNumber: string;
+  status: ScanStatus;
+  createdAt: string;
+  scannedByName: string;
+}
+
+export interface DashboardSummaryResponse {
+  totals: {
+    total: number;
+    completed: number;
+    inProgress: number;
+    pending: number;
+  };
+  perDay: DashboardDayStat[];
+  topScanners: TopScanner[];
+  recent: RecentScan[];
+}
+
+export interface UsersResponse {
+  items: User[];
+}
+
+export interface NotificationItem {
+  id: number;
+  title: string;
+  message: string;
+  lotNumber: string | null;
+  isRead: boolean;
+  createdAt: string;
+}
+
+export interface NotificationsResponse {
+  items: NotificationItem[];
+  unread: number;
+}
+
+export interface ApiErrorPayload {
+  error: {
+    code: string;
+    message: string;
+  };
+}
+
+export type DeliveryReceiptStatus = 'pending' | 'delivered' | 'acknowledged';
+
+export interface RealtimeScanNotification {
+  eventId: string;
+  eventType: 'MATERIAL_RECEIVED_AT_GATE' | 'STORE_SCANNED' | 'SUPERVISOR_CLOSED' | 'SUPERVISOR_PARTIAL' | string;
+  billNumber: string;
+  supplierName: string;
+  materialDetails: string;
+  scannerName: string;
+  scanTime: string;
+  billId?: number | string;
+  source: 'Gate' | 'Store' | 'Supervisor' | string;
+  title: string;
+  message: string;
+  status: DeliveryReceiptStatus;
+  timestamp: string;
+  gateOfficerName?: string;
+  isMissed?: boolean;
+}
+
+export interface NotificationStatusChange {
+  eventId?: string;
+  lotNumber?: string;
+  queueId?: number;
+  status: DeliveryReceiptStatus;
+  deliveredAt?: string;
+  deliveredTo?: string;
+  deliveredToRole?: string;
+  acknowledgedAt?: string;
+  acknowledgedBy?: string;
+  acknowledgedById?: number;
+  acknowledgedByRole?: string;
+}
+
+export interface ComponentLotItem {
+  id: number;
+  srNo: number;
+  lotNo: string;
+  version: string;
+  poNo: string;
+  garmentType: string;
+  style: string;
+  pieces: number;
+  cost: number;
+  costFormatted: string;
+  issueDate: string;
+  supervisor: string;
+  zipPlacements: string;
+  gateEntry: {
+    status: 'done' | 'pending';
+    label: string;
+    person: string;
+    date: string;
+  };
+  materialReceived: {
+    status: 'received' | 'pending';
+    label: string;
+    by: string;
+    date: string;
+  };
+  supplier: {
+    status: 'entered' | 'pending';
+    label: string;
+    name: string;
+    date: string;
+  };
+  aging: {
+    days: number;
+    isCompleted: boolean;
+    text: string;
+  };
+  status: 'Completed' | 'Pending';
+}
+
+export interface ComponentLotsResponse {
+  items: ComponentLotItem[];
+  total: number;
+  page: number;
+  limit: number;
+}

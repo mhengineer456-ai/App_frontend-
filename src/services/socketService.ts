@@ -1,0 +1,252 @@
+import { io, Socket } from 'socket.io-client';
+import { getActiveBaseUrl } from '../api/client';
+import { getStoredAccessToken } from '../api/tokenStorage';
+import { RealtimeScanNotification, NotificationStatusChange } from '../api/types';
+import { notificationsApi } from '../api/endpoints';
+
+type NotificationListener = (notification: RealtimeScanNotification) => void;
+type StatusChangeListener = (statusChange: NotificationStatusChange) => void;
+type ConnectionListener = (connected: boolean) => void;
+
+class SocketService {
+  private socket: Socket | null = null;
+  private notificationListeners: Set<NotificationListener> = new Set();
+  private statusChangeListeners: Set<StatusChangeListener> = new Set();
+  private connectionListeners: Set<ConnectionListener> = new Set();
+  private lastSyncTime: string = new Date().toISOString();
+  private isConnecting: boolean = false;
+  private hasLoggedConnectionError: boolean = false;
+
+  /**
+   * Connect and initialize authenticated Socket.IO connection
+   */
+  public async connect(forceReconnect = false): Promise<void> {
+    const token = await getStoredAccessToken();
+
+    if (this.socket?.connected) {
+      if (forceReconnect) {
+        this.socket.disconnect();
+        this.socket = null;
+      } else {
+        if (token) {
+          this.socket.emit('auth:identify', { token });
+        }
+        return;
+      }
+    }
+
+    if (this.isConnecting) {
+      return;
+    }
+
+    this.isConnecting = true;
+    try {
+      // Close existing socket if any
+      if (this.socket) {
+        this.socket.disconnect();
+        this.socket = null;
+      }
+
+      const targetUrl = getActiveBaseUrl();
+      console.log('[SocketClient] 🔌 Connecting to real-time server:', targetUrl);
+
+      this.socket = io(targetUrl, {
+        auth: { token: token || 'guest' },
+        transports: ['polling', 'websocket'],
+        reconnection: true,
+        reconnectionAttempts: 10,
+        reconnectionDelay: 3000,
+        reconnectionDelayMax: 10000,
+        timeout: 20000,
+        autoConnect: true,
+      });
+
+      this.setupListeners();
+    } catch (err) {
+      // Graceful fallback
+    } finally {
+      this.isConnecting = false;
+    }
+  }
+
+  public identify(role?: string, name?: string, userId?: number): void {
+    if (this.socket?.connected) {
+      getStoredAccessToken().then((token) => {
+        this.socket?.emit('auth:identify', { token, role, name, userId });
+      }).catch(() => {});
+    }
+  }
+
+  private setupListeners(): void {
+    if (!this.socket) return;
+
+    this.socket.on('connect', () => {
+      console.log('[SocketClient] 🟢 Connected successfully (ID:', this.socket?.id, ')');
+      this.hasLoggedConnectionError = false;
+      this.notifyConnectionState(true);
+
+      // Re-identify to ensure role rooms (supervisor, store, etc.) are always active
+      this.identify();
+
+      // Retrieve missed notifications during disconnection
+      this.syncMissedNotifications();
+    });
+
+    this.socket.on('disconnect', (reason) => {
+      this.notifyConnectionState(false);
+    });
+
+    this.socket.on('connect_error', (error) => {
+      // Log connection status once without repeating console spam
+      if (!this.hasLoggedConnectionError) {
+        console.log('[SocketClient] ⏳ Real-time connection waiting for server:', error.message);
+        this.hasLoggedConnectionError = true;
+      }
+      this.notifyConnectionState(false);
+    });
+
+    // Real-time Event: New Scan Notification (Stage 1 or Stage 2)
+    this.socket.on('new_notification', (data: RealtimeScanNotification) => {
+      console.log('[SocketClient] 📩 Real-time Notification Received:', data.title, data.billNumber);
+
+      // Immediately confirm delivery back to backend to activate DOUBLE GREY TICK ✓✓ on sender panel!
+      this.markDelivered(data.eventId, data.billNumber);
+
+      // Notify all UI listeners (triggers Alert Popup Modal + Audio)
+      this.notificationListeners.forEach((listener) => {
+        try {
+          listener(data);
+        } catch (e) {
+          console.warn('[SocketClient] Listener error:', e);
+        }
+      });
+    });
+
+    // Real-time Event: Status Change (Single Grey ✓ -> Double Grey ✓✓ -> Double Blue ✓✓)
+    this.socket.on('notification:status_change', (data: NotificationStatusChange) => {
+      console.log('[SocketClient] 📬 Notification Status Change:', data.lotNumber || data.eventId, '->', data.status);
+
+      this.statusChangeListeners.forEach((listener) => {
+        try {
+          listener(data);
+        } catch (e) {
+          console.warn('[SocketClient] Status listener error:', e);
+        }
+      });
+    });
+
+    // Real-time Event: Batch of Missed Notifications after reconnect
+    this.socket.on('notification:missed_batch', (data: { notifications: RealtimeScanNotification[]; serverTimestamp: string }) => {
+      if (data.serverTimestamp) {
+        this.lastSyncTime = data.serverTimestamp;
+      }
+      if (Array.isArray(data.notifications)) {
+        console.log(`[SocketClient] 📥 Received ${data.notifications.length} missed notifications`);
+        data.notifications.forEach((item) => {
+          this.markDelivered(item.eventId, item.billNumber);
+          this.notificationListeners.forEach((listener) => listener(item));
+        });
+      }
+    });
+  }
+
+  /**
+   * Immediately inform backend that notification reached receiving panel (Double Grey Tick ✓✓)
+   */
+  public markDelivered(eventId?: string, lotNumber?: string, queueId?: number): void {
+    if (this.socket?.connected) {
+      this.socket.emit('notification:delivered', { eventId, lotNumber, queueId });
+    }
+    // Also send HTTP fallback to guarantee persistence
+    notificationsApi.markDelivered({ eventId, lotNumber, queueId }).catch(() => {});
+  }
+
+  /**
+   * User clicked STOP / ACKNOWLEDGE on the alert popup (Double Blue Tick ✓✓)
+   */
+  public async acknowledge(eventId?: string, lotNumber?: string, queueId?: number): Promise<boolean> {
+    console.log('[SocketClient] 🛑 Acknowledging alert:', eventId || lotNumber);
+
+    // 1. Emit via socket
+    if (this.socket?.connected) {
+      this.socket.emit('notification:acknowledge', { eventId, lotNumber, queueId });
+    }
+
+    // 2. Guaranteed HTTP persistence
+    try {
+      await notificationsApi.acknowledgeEvent({ eventId, lotNumber, queueId });
+      return true;
+    } catch (e) {
+      console.warn('[SocketClient] HTTP acknowledge fallback error:', e);
+      return false;
+    }
+  }
+
+  /**
+   * Reconnect and sync missed notifications
+   */
+  public syncMissedNotifications(): void {
+    if (this.socket?.connected) {
+      this.socket.emit('notification:sync_missed', { lastSyncTime: this.lastSyncTime });
+    }
+    // HTTP fallback for offline sync
+    notificationsApi
+      .getMissed({ lastSyncTime: this.lastSyncTime })
+      .then((res) => {
+        if (res.serverTimestamp) this.lastSyncTime = res.serverTimestamp;
+        if (res.items?.length) {
+          res.items.forEach((item: RealtimeScanNotification) => {
+            this.markDelivered(item.eventId, item.billNumber);
+            this.notificationListeners.forEach((listener) => listener(item));
+          });
+        }
+      })
+      .catch(() => {});
+  }
+
+  public onNotification(listener: NotificationListener): () => void {
+    this.notificationListeners.add(listener);
+    return () => {
+      this.notificationListeners.delete(listener);
+    };
+  }
+
+  public onStatusChange(listener: StatusChangeListener): () => void {
+    this.statusChangeListeners.add(listener);
+    return () => {
+      this.statusChangeListeners.delete(listener);
+    };
+  }
+
+  public onConnectionChange(listener: ConnectionListener): () => void {
+    this.connectionListeners.add(listener);
+    listener(this.isConnected());
+    return () => {
+      this.connectionListeners.delete(listener);
+    };
+  }
+
+  private notifyConnectionState(connected: boolean): void {
+    this.connectionListeners.forEach((listener) => {
+      try {
+        listener(connected);
+      } catch (e) {
+        // Safe execution
+      }
+    });
+  }
+
+  public isConnected(): boolean {
+    return !!this.socket?.connected;
+  }
+
+  public disconnect(): void {
+    if (this.socket) {
+      this.socket.disconnect();
+      this.socket = null;
+    }
+    this.notifyConnectionState(false);
+  }
+}
+
+export const socketService = new SocketService();
