@@ -35,6 +35,8 @@ yarn-error.*
 .env.*
 .env*.local
 !.env.example
+*-private-key.json
+google-services-private-key.json
 
 # typescript
 *.tsbuildinfo
