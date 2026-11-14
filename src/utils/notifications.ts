@@ -1,70 +1,100 @@
+import * as Notifications from 'expo-notifications';
+import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 import { User } from '../api/types';
+import { notificationsApi } from '../api/endpoints';
+
+// Configure heads-up display and alarm sound when app is running
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowAlert: true,
+    shouldPlaySound: true,
+    shouldSetBadge: true,
+    shouldShowBanner: true,
+    shouldShowList: true,
+  }),
+});
 
 /**
- * Initializes push notifications if an App ID is present.
- * Kept completely crash-safe so missing native push modules will never crash the app.
+ * Configure high-priority Android Notification Channel.
+ * MAX importance ensures the phone displays a heads-up banner on top of the screen,
+ * wakes the lock screen, vibrates, and rings the alarm sound.
  */
-export function initOneSignal(_onNotificationClick?: (lotNumber?: string) => void): void {
-  const appId = process.env.EXPO_PUBLIC_ONESIGNAL_APP_ID;
-  if (!appId) {
-    // Push notification App ID not configured, safely no-op
-    return;
-  }
-
-  try {
-    // Dynamic import to prevent crash if native module is not linked
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const module = require('react-native-onesignal');
-    const OneSignal = module?.OneSignal || module?.default || module;
-    if (OneSignal?.initialize) {
-      OneSignal.initialize(appId);
-      OneSignal.Notifications?.requestPermission?.(true);
-
-      if (_onNotificationClick && OneSignal.Notifications?.addEventListener) {
-        OneSignal.Notifications.addEventListener('click', (event: { notification: { additionalData?: unknown } }) => {
-          const additionalData = event.notification.additionalData as { lotNumber?: string } | undefined;
-          _onNotificationClick(additionalData?.lotNumber);
-        });
-      }
-    }
-  } catch (error) {
-    console.warn('OneSignal initialization skipped:', error);
+export async function setupAndroidNotificationChannel(): Promise<void> {
+  if (Platform.OS === 'android') {
+    await Notifications.setNotificationChannelAsync('materialscan_alerts', {
+      name: 'MaterialScan Realtime Alarms',
+      description: 'Instant alarm notifications for PO & RGP arrivals, gate scans, and store deliveries',
+      importance: Notifications.AndroidImportance.MAX,
+      vibrationPattern: [0, 500, 250, 500],
+      lightColor: '#2563EB',
+      sound: 'default',
+      enableVibrate: true,
+      enableLights: true,
+      bypassDnd: true,
+      lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+      showBadge: true,
+    });
   }
 }
 
 /**
- * Syncs user details with backend FCM registry and push service.
+ * Requests push permission and retrieves the official Expo push token for the device.
  */
-export function syncOneSignalUser(user: User | null): void {
-  if (user) {
-    // Register device token with backend FCM token registry
-    const deviceTag = `${user.role}-${user.id}-${Platform.OS}`;
-    import('../api/endpoints')
-      .then(({ notificationsApi }) => {
-        notificationsApi.registerFcmToken(deviceTag, Platform.OS, `${user.name} (${Platform.OS})`).catch(() => {});
-      })
-      .catch(() => {});
-  }
-
-  const appId = process.env.EXPO_PUBLIC_ONESIGNAL_APP_ID;
-  if (!appId) return;
-
+export async function getPushToken(): Promise<string | null> {
   try {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const module = require('react-native-onesignal');
-    const OneSignal = module?.OneSignal || module?.default || module;
-    if (!OneSignal) return;
-
-    if (user) {
-      OneSignal.login?.(String(user.id));
-      OneSignal.User?.addEmail?.(user.email);
-      OneSignal.User?.addTag?.('role', user.role);
-    } else {
-      OneSignal.logout?.();
+    const { status: existingStatus } = await Notifications.getPermissionsAsync();
+    let finalStatus = existingStatus;
+    if (existingStatus !== 'granted') {
+      const { status } = await Notifications.requestPermissionsAsync();
+      finalStatus = status;
     }
+    if (finalStatus !== 'granted') {
+      console.log('[Push] Notification permission not granted by user.');
+      return null;
+    }
+
+    const projectId =
+      Constants?.expoConfig?.extra?.eas?.projectId ??
+      Constants?.easConfig?.projectId ??
+      'a5425f07-bc2d-4526-a249-835ed7d55005';
+
+    const tokenData = await Notifications.getExpoPushTokenAsync({ projectId });
+    return tokenData.data;
   } catch (error) {
-    console.warn('OneSignal sync skipped:', error);
+    console.warn('[Push] Error getting device push token:', error);
+    return null;
   }
 }
 
+/**
+ * Initializes notification channels and handles notification taps from lock screen or heads-up banner.
+ */
+export function initOneSignal(onNotificationClick?: (lotNumber?: string) => void): void {
+  setupAndroidNotificationChannel().catch(() => {});
+
+  if (onNotificationClick) {
+    Notifications.addNotificationResponseReceivedListener((response) => {
+      const data = response.notification.request.content.data as { lotNumber?: string } | undefined;
+      onNotificationClick(data?.lotNumber);
+    });
+  }
+}
+
+/**
+ * Registers device push token with the backend so notifications ring outside the app.
+ */
+export async function syncOneSignalUser(user: User | null): Promise<void> {
+  if (!user) return;
+
+  try {
+    await setupAndroidNotificationChannel();
+    const token = await getPushToken();
+    if (token) {
+      console.log(`[Push] Registering device push token for ${user.name} (#${user.id}):`, token.slice(0, 30));
+      await notificationsApi.registerFcmToken(token, Platform.OS, `${user.name} (${Platform.OS})`);
+    }
+  } catch (error) {
+    console.warn('[Push] Failed to sync push token with server:', error);
+  }
+}

@@ -32,7 +32,14 @@
           "cameraPermission": "Allow MaterialScan to access your camera to scan barcodes and QR codes."
         }
       ],
-      "expo-font"
+      "expo-font",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/icon.png",
+          "color": "#2563EB"
+        }
+      ]
     ],
     "extra": {
       "eas": {
