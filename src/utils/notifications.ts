@@ -22,12 +22,42 @@ Notifications.setNotificationHandler({
  */
 export async function setupAndroidNotificationChannel(): Promise<void> {
   if (Platform.OS === 'android') {
-    // 1. Primary MAX Importance Realtime Alarm Channel
+    // 25-30 second continuous alarm vibration rhythm (vibrate 1s, pause 500ms... x 20 times)
+    const alarmVibrationPattern = [
+      0, 1000, 500, 1000, 500, 1000, 500, 1000, 500, 1000, 500,
+      1000, 500, 1000, 500, 1000, 500, 1000, 500, 1000, 500,
+      1000, 500, 1000, 500, 1000, 500, 1000, 500, 1000, 500
+    ];
+
+    // 1. Dedicated 20-30s Emergency Realtime Alarm Channel (using ALARM stream)
+    await Notifications.setNotificationChannelAsync('materialscan_alarm_v1', {
+      name: '🚨 MaterialScan Emergency Alarms',
+      description: 'Loud 20-30s emergency alarm siren for new PO arrivals, gate scans, and store collections',
+      importance: Notifications.AndroidImportance.MAX,
+      vibrationPattern: alarmVibrationPattern,
+      lightColor: '#DC2626',
+      sound: 'default',
+      enableVibrate: true,
+      enableLights: true,
+      bypassDnd: true,
+      lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+      showBadge: true,
+      audioAttributes: {
+        usage: Notifications.AndroidAudioUsage.ALARM,
+        contentType: Notifications.AndroidAudioContentType.SONIFICATION,
+        flags: {
+          enforceAudibility: true,
+          requestHardwareAudioVideoSynchronization: false,
+        },
+      },
+    });
+
+    // 2. Backward-compatible channel with MAX Importance & Alarm stream
     await Notifications.setNotificationChannelAsync('materialscan_alerts', {
       name: 'MaterialScan Realtime Alarms',
       description: 'Instant alarm notifications for PO & RGP arrivals, gate scans, and store deliveries',
       importance: Notifications.AndroidImportance.MAX,
-      vibrationPattern: [0, 500, 250, 500],
+      vibrationPattern: alarmVibrationPattern,
       lightColor: '#2563EB',
       sound: 'default',
       enableVibrate: true,
@@ -35,14 +65,22 @@ export async function setupAndroidNotificationChannel(): Promise<void> {
       bypassDnd: true,
       lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
       showBadge: true,
+      audioAttributes: {
+        usage: Notifications.AndroidAudioUsage.ALARM,
+        contentType: Notifications.AndroidAudioContentType.SONIFICATION,
+        flags: {
+          enforceAudibility: true,
+          requestHardwareAudioVideoSynchronization: false,
+        },
+      },
     });
 
-    // 2. Default Fallback Channel with MAX Importance
+    // 3. Default Fallback Channel with MAX Importance
     await Notifications.setNotificationChannelAsync('default', {
       name: 'General Alerts',
       description: 'MaterialScan general updates and background alerts',
       importance: Notifications.AndroidImportance.MAX,
-      vibrationPattern: [0, 500, 250, 500],
+      vibrationPattern: alarmVibrationPattern,
       lightColor: '#2563EB',
       sound: 'default',
       enableVibrate: true,
