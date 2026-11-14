@@ -511,16 +511,17 @@ export const ConfirmScanSheet: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['materials'] });
 
       const offlineSuffix = backendSaved ? '' : ' (Saved locally & queued)';
+      const cleanDoc = (poNumber || cleanLotNumber || '').trim();
       const successMsg = isGate
         ? (isPartial
-          ? `Gate Inward Saved! Status: PENDING (Half Material).${offlineSuffix}`
-          : `Gate Inward Saved! Status: COMPLETED (Full Material).${offlineSuffix}`)
+          ? `Half material received in gate (Partial delivery).${offlineSuffix}`
+          : `Successfully received material in gate.${offlineSuffix}`)
         : isStore
-          ? `Store Inward Saved! Parcel collected from gate & ready for Supervisor.${offlineSuffix}`
+          ? `Successfully received material in store.${offlineSuffix}`
           : isSupervisor
             ? (isPartial
-              ? `Supervisor Verified! Status: HALF RECEIVED (Pending remaining).${offlineSuffix}`
-              : `Supervisor Verified! Status: CLOSED (Complete).${offlineSuffix}`)
+              ? `Supervisor half received PO No: ${cleanDoc}.${offlineSuffix}`
+              : `Supervisor received PO No: ${cleanDoc}.${offlineSuffix}`)
             : `Scan logged successfully${offlineSuffix}`;
 
       showToast({ message: successMsg, type: 'success' });
