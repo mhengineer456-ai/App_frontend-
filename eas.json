@@ -11,7 +11,10 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://po-tracking-app.onrender.com"
+        "EXPO_PUBLIC_API_URL": "https://po-tracking-app.onrender.com",
+        "EXPO_PUBLIC_PROJECT_ID": "a5425f07-bc2d-4526-a249-835ed7d55005",
+        "EXPO_PUBLIC_FCM_PROJECT_ID": "gate-enter",
+        "EXPO_PUBLIC_FCM_SENDER_ID": "823117363090"
       }
     },
     "production": {
@@ -22,7 +25,10 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://po-tracking-app.onrender.com"
+        "EXPO_PUBLIC_API_URL": "https://po-tracking-app.onrender.com",
+        "EXPO_PUBLIC_PROJECT_ID": "a5425f07-bc2d-4526-a249-835ed7d55005",
+        "EXPO_PUBLIC_FCM_PROJECT_ID": "gate-enter",
+        "EXPO_PUBLIC_FCM_SENDER_ID": "823117363090"
       }
     }
   },
