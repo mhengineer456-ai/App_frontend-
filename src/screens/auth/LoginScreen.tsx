@@ -64,42 +64,10 @@ export const LoginScreen: React.FC = () => {
   const onSubmit = async (data: LoginFormData) => {
     try {
       setLoading(true);
-      let res;
-      try {
-        res = await authApi.login({
-          email: data.email.trim().toLowerCase(),
-          password: data.password,
-        });
-      } catch (networkErr: unknown) {
-        const cleanEmail = data.email.trim().toLowerCase();
-        const demoAccounts: Record<string, { role: 'gate' | 'store' | 'supervisor' | 'admin'; name: string }> = {
-          'gate@billtracking.com': { role: 'gate', name: 'Ramesh Security (Gate 1)' },
-          'store@billtracking.com': { role: 'store', name: 'Store Manager (Main Store)' },
-          'supervisor@billtracking.com': { role: 'supervisor', name: 'Supervisor Officer' },
-          'admin@billtracking.com': { role: 'admin', name: 'Admin Operations' },
-        };
-        const matched = demoAccounts[cleanEmail];
-        const isOffline = !networkErr || typeof networkErr !== 'object' || !('response' in (networkErr as Record<string, unknown>));
-
-        if (isOffline) {
-          const role = matched?.role || 'gate';
-          const name = matched?.name || cleanEmail.split('@')[0];
-          res = {
-            user: {
-              id: 999,
-              name,
-              email: cleanEmail,
-              role,
-              baseRole: role,
-            },
-            accessToken: 'offline_token_' + Date.now(),
-            refreshToken: 'offline_refresh_' + Date.now(),
-          };
-          showToast({ message: `Signed in as ${name} (Offline Mode)`, type: 'info' });
-        } else {
-          throw networkErr;
-        }
-      }
+      const res = await authApi.login({
+        email: data.email.trim().toLowerCase(),
+        password: data.password,
+      });
 
       await setAuth(res.user, res.accessToken, res.refreshToken);
       showToast({
@@ -107,7 +75,7 @@ export const LoginScreen: React.FC = () => {
         type: 'success',
       });
     } catch (err) {
-      const msg = getErrorMessage(err, 'Failed to sign in');
+      const msg = getErrorMessage(err, 'Failed to sign in. Please verify your email and password.');
       showToast({ message: msg, type: 'error' });
     } finally {
       setLoading(false);
@@ -117,55 +85,9 @@ export const LoginScreen: React.FC = () => {
   const handleForgotPassword = () => {
     Alert.alert(
       'Reset Password',
-      'Please ask your admin to reset your password.',
+      'Please contact your system administrator to reset your password.',
       [{ text: 'OK' }]
     );
-  };
-
-  // Quick Demo credentials auto-fill
-  const fillCredentials = (role: 'gate' | 'store' | 'supervisor' | 'admin') => {
-    if (role === 'gate') {
-      setValue('email', 'gate@billtracking.com');
-      setValue('password', 'GatePassword123!');
-      showToast({ message: 'Filled Gate Security credentials', type: 'info' });
-    } else if (role === 'store') {
-      setValue('email', 'store@billtracking.com');
-      setValue('password', 'StorePassword123!');
-      showToast({ message: 'Filled Store Manager credentials', type: 'info' });
-    } else if (role === 'supervisor') {
-      setValue('email', 'supervisor@billtracking.com');
-      setValue('password', 'SupervisorPassword123!');
-      showToast({ message: 'Filled Supervisor credentials', type: 'info' });
-    } else {
-      setValue('email', 'admin@billtracking.com');
-      setValue('password', 'AdminPassword123!');
-      showToast({ message: 'Filled Admin credentials', type: 'info' });
-    }
-  };
-
-  // Instant demo preview mode (bypasses network for immediate testing)
-  const instantDemoLogin = async (role: 'gate' | 'store' | 'supervisor' | 'admin') => {
-    const demoUser = {
-      id: role === 'gate' ? 3 : role === 'store' ? 4 : role === 'supervisor' ? 2 : 1,
-      name:
-        role === 'gate'
-          ? 'Ramesh Security (Gate 1)'
-          : role === 'store'
-          ? 'Store Manager (Main Store)'
-          : role === 'supervisor'
-          ? 'Amit Kumar (Warehouse A)'
-          : 'Admin Operations',
-      email: `${role}@billtracking.com`,
-      role,
-      baseRole: role,
-      isActive: true,
-      scanCount: role === 'gate' ? 32 : role === 'store' ? 18 : role === 'supervisor' ? 24 : 56,
-    };
-    await setAuth(demoUser, `demo_access_token_${role}`, 'demo_refresh_token');
-    showToast({
-      message: `Logged in to ${role.toUpperCase()} Panel!`,
-      type: 'success',
-    });
   };
 
   const testConnection = async (urlToTest: string) => {
@@ -342,96 +264,6 @@ export const LoginScreen: React.FC = () => {
               size="lg"
               style={styles.submitButton}
             />
-
-            {/* Quick Demo Credentials for 4 Panels */}
-            <View style={[styles.demoCard, { backgroundColor: colors.surfaceSubtle, borderColor: colors.border }]}>
-              <View style={styles.demoHeader}>
-                <Ionicons name="shield-checkmark" size={14} color={colors.primary} />
-                <Text style={[styles.demoTitle, { color: colors.text }]}>
-                  4 Demo Panels (1-Tap Selection)
-                </Text>
-              </View>
-
-              <View style={styles.demoButtonsRow}>
-                <Pressable
-                  onPress={() => fillCredentials('gate')}
-                  style={[styles.demoChip, { borderColor: '#10B981', backgroundColor: 'rgba(16, 185, 129, 0.12)' }]}
-                >
-                  <Ionicons name="shield" size={13} color="#059669" />
-                  <Text style={[styles.demoChipText, { color: '#059669' }]}>
-                    Gate
-                  </Text>
-                </Pressable>
-
-                <Pressable
-                  onPress={() => fillCredentials('store')}
-                  style={[styles.demoChip, { borderColor: '#7C3AED', backgroundColor: 'rgba(124, 58, 237, 0.12)' }]}
-                >
-                  <Ionicons name="file-tray-full" size={13} color="#7C3AED" />
-                  <Text style={[styles.demoChipText, { color: '#7C3AED' }]}>
-                    Store
-                  </Text>
-                </Pressable>
-
-                <Pressable
-                  onPress={() => fillCredentials('supervisor')}
-                  style={[styles.demoChip, { borderColor: '#0284C7', backgroundColor: 'rgba(2, 132, 199, 0.12)' }]}
-                >
-                  <Ionicons name="construct" size={13} color="#0284C7" />
-                  <Text style={[styles.demoChipText, { color: '#0284C7' }]}>
-                    Supervisor
-                  </Text>
-                </Pressable>
-
-                <Pressable
-                  onPress={() => fillCredentials('admin')}
-                  style={[styles.demoChip, { borderColor: colors.primary, backgroundColor: colors.primaryContainer }]}
-                >
-                  <Ionicons name="key" size={13} color={colors.onPrimaryContainer} />
-                  <Text style={[styles.demoChipText, { color: colors.onPrimaryContainer }]}>
-                    Admin
-                  </Text>
-                </Pressable>
-              </View>
-
-              <View style={styles.instantRow}>
-                <Pressable
-                  onPress={() => instantDemoLogin('gate')}
-                  style={styles.instantLink}
-                >
-                  <Text style={[styles.instantText, { color: '#059669' }]}>
-                    ⚡ Gate
-                  </Text>
-                </Pressable>
-                <Text style={{ color: colors.textSecondary }}>•</Text>
-                <Pressable
-                  onPress={() => instantDemoLogin('store')}
-                  style={styles.instantLink}
-                >
-                  <Text style={[styles.instantText, { color: '#7C3AED' }]}>
-                    ⚡ Store
-                  </Text>
-                </Pressable>
-                <Text style={{ color: colors.textSecondary }}>•</Text>
-                <Pressable
-                  onPress={() => instantDemoLogin('supervisor')}
-                  style={styles.instantLink}
-                >
-                  <Text style={[styles.instantText, { color: '#0284C7' }]}>
-                    ⚡ Supervisor
-                  </Text>
-                </Pressable>
-                <Text style={{ color: colors.textSecondary }}>•</Text>
-                <Pressable
-                  onPress={() => instantDemoLogin('admin')}
-                  style={styles.instantLink}
-                >
-                  <Text style={[styles.instantText, { color: colors.primary }]}>
-                    ⚡ Admin
-                  </Text>
-                </Pressable>
-              </View>
-            </View>
 
             <View style={styles.switchAuthRow}>
               <Text
@@ -657,59 +489,7 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   submitButton: {
-    marginBottom: 16,
-  },
-  demoCard: {
-    padding: 12,
-    borderRadius: 12,
-    borderWidth: 1,
     marginBottom: 20,
-  },
-  demoHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  demoTitle: {
-    fontSize: 12,
-    fontWeight: '700',
-    marginLeft: 6,
-    letterSpacing: 0.2,
-  },
-  demoButtonsRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  demoChip: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 8,
-    borderRadius: 8,
-    borderWidth: 1,
-    gap: 6,
-  },
-  demoChipText: {
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  instantRow: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: 8,
-    marginTop: 10,
-    paddingTop: 8,
-    borderTopWidth: 0.5,
-    borderTopColor: 'rgba(0,0,0,0.06)',
-  },
-  instantLink: {
-    paddingVertical: 2,
-  },
-  instantText: {
-    fontSize: 11,
-    fontWeight: '600',
   },
   switchAuthRow: {
     flexDirection: 'row',
