@@ -96,6 +96,16 @@ export const RealtimeAlertModal: React.FC = () => {
         return;
       }
 
+      // The user who personally performed this scan must NEVER get the alarm on their own phone!
+      const isMeTheScanner =
+        Boolean((notif as any).scannerId && Number((notif as any).scannerId) === Number(user.id)) ||
+        Boolean(notif.scannerName && user.name && notif.scannerName.trim().toLowerCase() === user.name.trim().toLowerCase());
+
+      if (isMeTheScanner) {
+        console.log(`[AlarmScreen] ⏭️ Skipping alarm siren on scanner's own phone (${user.name})`);
+        return;
+      }
+
       const myRole = user.role;
       const myBaseRole = (user as any).baseRole || myRole;
 
