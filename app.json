@@ -21,6 +21,8 @@
         "INTERNET",
         "VIBRATE",
         "POST_NOTIFICATIONS",
+        "WAKE_LOCK",
+        "RECEIVE_BOOT_COMPLETED",
         "android.permission.CAMERA",
         "android.permission.RECORD_AUDIO"
       ],

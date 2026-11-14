@@ -22,9 +22,25 @@ Notifications.setNotificationHandler({
  */
 export async function setupAndroidNotificationChannel(): Promise<void> {
   if (Platform.OS === 'android') {
+    // 1. Primary MAX Importance Realtime Alarm Channel
     await Notifications.setNotificationChannelAsync('materialscan_alerts', {
       name: 'MaterialScan Realtime Alarms',
       description: 'Instant alarm notifications for PO & RGP arrivals, gate scans, and store deliveries',
+      importance: Notifications.AndroidImportance.MAX,
+      vibrationPattern: [0, 500, 250, 500],
+      lightColor: '#2563EB',
+      sound: 'default',
+      enableVibrate: true,
+      enableLights: true,
+      bypassDnd: true,
+      lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+      showBadge: true,
+    });
+
+    // 2. Default Fallback Channel with MAX Importance
+    await Notifications.setNotificationChannelAsync('default', {
+      name: 'General Alerts',
+      description: 'MaterialScan general updates and background alerts',
       importance: Notifications.AndroidImportance.MAX,
       vibrationPattern: [0, 500, 250, 500],
       lightColor: '#2563EB',
