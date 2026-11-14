@@ -82,17 +82,34 @@ export function initOneSignal(onNotificationClick?: (lotNumber?: string) => void
 }
 
 /**
- * Registers device push token with the backend so notifications ring outside the app.
+ * Registers device push tokens (both Expo and Native FCM) with the backend
+ * so notifications ring outside the app even when killed or locked.
  */
 export async function syncOneSignalUser(user: User | null): Promise<void> {
   if (!user) return;
 
   try {
     await setupAndroidNotificationChannel();
-    const token = await getPushToken();
-    if (token) {
-      console.log(`[Push] Registering device push token for ${user.name} (#${user.id}):`, token.slice(0, 30));
-      await notificationsApi.registerFcmToken(token, Platform.OS, `${user.name} (${Platform.OS})`);
+
+    // 1. Get Expo Push Token
+    const expoToken = await getPushToken();
+    if (expoToken) {
+      console.log(`[Push] Registering Expo token for ${user.name}:`, expoToken.slice(0, 30));
+      await notificationsApi.registerFcmToken(expoToken, Platform.OS, `${user.name} (Expo)`);
+    }
+
+    // 2. Get Native Android FCM Device Token
+    if (Platform.OS === 'android') {
+      try {
+        const deviceData = await Notifications.getDevicePushTokenAsync();
+        const nativeFcmToken = typeof deviceData?.data === 'string' ? deviceData.data : (deviceData as unknown as { data: string })?.data;
+        if (nativeFcmToken && nativeFcmToken !== expoToken) {
+          console.log(`[Push] Registering Native FCM token for ${user.name}:`, nativeFcmToken.slice(0, 30));
+          await notificationsApi.registerFcmToken(nativeFcmToken, 'android', `${user.name} (Native FCM)`);
+        }
+      } catch (fcmErr) {
+        console.log('[Push] Native device FCM token note (Expo token active):', fcmErr);
+      }
     }
   } catch (error) {
     console.warn('[Push] Failed to sync push token with server:', error);
