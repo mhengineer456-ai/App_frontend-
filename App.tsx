@@ -19,16 +19,7 @@ import { ToastProvider } from './src/components/Toast';
 import { OfflineBanner } from './src/components/OfflineBanner';
 import { RealtimeAlertModal } from './src/components/RealtimeAlertModal';
 import { initOneSignal } from './src/utils/notifications';
-
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      staleTime: 1000 * 15,
-      retry: 1,
-      refetchOnWindowFocus: false,
-    },
-  },
-});
+import { queryClient } from './src/api/queryClient';
 
 export default function App() {
   const initTheme = useThemeStore((s) => s.initTheme);

@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import {
+  ActivityIndicator,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -455,7 +456,17 @@ export const StoreHomeScreen: React.FC = () => {
 
         {/* List of Parcels */}
         <View style={styles.listSection}>
-          {displayedRecords.length === 0 ? (
+          {loadingTracking && liveRecords.length === 0 ? (
+            <Card variant="subtle" padding={28} style={styles.emptyCard}>
+              <ActivityIndicator size="large" color="#7C3AED" />
+              <Text style={[styles.emptyTitle, { color: colors.text, marginTop: 12 }]}>
+                Syncing Store Parcels...
+              </Text>
+              <Text style={[styles.emptySubtitle, { color: colors.textSecondary }]}>
+                Loading incoming gate inward items and store inventory.
+              </Text>
+            </Card>
+          ) : displayedRecords.length === 0 ? (
             <Card variant="subtle" padding={28} style={styles.emptyCard}>
               <Ionicons name="cube-outline" size={44} color={colors.textSecondary} />
               <Text style={[styles.emptyTitle, { color: colors.text }]}>

@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import {
+  ActivityIndicator,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -469,7 +470,17 @@ export const SupervisorHomeScreen: React.FC = () => {
       </View>
 
       {/* List of Material Cards */}
-      {displayedRecords.length === 0 ? (
+      {loadingTracking && liveRecords.length === 0 ? (
+        <Card variant="subtle" padding={24} style={{ alignItems: 'center', marginTop: 8 }}>
+          <ActivityIndicator size="large" color={colors.primary} />
+          <Text style={{ fontSize: 14, fontWeight: '700', marginTop: 12, color: colors.text }}>
+            Syncing Supervisor Queue...
+          </Text>
+          <Text style={{ fontSize: 12, color: colors.textSecondary, marginTop: 4, textAlign: 'center' }}>
+            Fetching pending material arrivals and assignments.
+          </Text>
+        </Card>
+      ) : displayedRecords.length === 0 ? (
         <Card variant="subtle" padding={18} style={{ alignItems: 'center', marginTop: 4 }}>
           <Ionicons
             name={activeFilter === 'pending' ? 'checkmark-circle-outline' : 'cube-outline'}

@@ -1,12 +1,17 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View, Animated, Easing, Platform } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
 import { useAuthStore } from '../../store/authStore';
+import { queryClient } from '../../api/queryClient';
+import { scansApi, materialsApi } from '../../api/endpoints';
 
 export const SplashScreen: React.FC = () => {
   const loadInitialAuth = useAuthStore((s) => s.loadInitialAuth);
+  const finishSplash = useAuthStore((s) => s.finishSplash);
+
+  const [statusMessage, setStatusMessage] = useState('Initializing Enterprise Security...');
 
   // Animations
   const fadeAnim = useRef(new Animated.Value(0)).current;
@@ -18,11 +23,13 @@ export const SplashScreen: React.FC = () => {
   const dot3 = useRef(new Animated.Value(0.3)).current;
 
   useEffect(() => {
+    let isCancelled = false;
+
     // 1. Entrance animation (fade + scale spring)
     Animated.parallel([
       Animated.timing(fadeAnim, {
         toValue: 1,
-        duration: 800,
+        duration: 700,
         easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
       }),
@@ -60,34 +67,88 @@ export const SplashScreen: React.FC = () => {
     pulse2.start();
 
     // 3. Loading dots animation
-    const animateDots = () => {
-      Animated.loop(
-        Animated.sequence([
-          Animated.timing(dot1, { toValue: 1, duration: 300, useNativeDriver: true }),
-          Animated.timing(dot2, { toValue: 1, duration: 300, useNativeDriver: true }),
-          Animated.timing(dot3, { toValue: 1, duration: 300, useNativeDriver: true }),
-          Animated.timing(dot1, { toValue: 0.3, duration: 300, useNativeDriver: true }),
-          Animated.timing(dot2, { toValue: 0.3, duration: 300, useNativeDriver: true }),
-          Animated.timing(dot3, { toValue: 0.3, duration: 300, useNativeDriver: true }),
-        ])
-      ).start();
-    };
-    animateDots();
+    const dotsAnim = Animated.loop(
+      Animated.sequence([
+        Animated.timing(dot1, { toValue: 1, duration: 250, useNativeDriver: true }),
+        Animated.timing(dot2, { toValue: 1, duration: 250, useNativeDriver: true }),
+        Animated.timing(dot3, { toValue: 1, duration: 250, useNativeDriver: true }),
+        Animated.timing(dot1, { toValue: 0.3, duration: 250, useNativeDriver: true }),
+        Animated.timing(dot2, { toValue: 0.3, duration: 250, useNativeDriver: true }),
+        Animated.timing(dot3, { toValue: 0.3, duration: 250, useNativeDriver: true }),
+      ])
+    );
+    dotsAnim.start();
 
-    // 4. Initialize auth after sleek presentation
-    const timer = setTimeout(() => {
-      loadInitialAuth();
-    }, 1500);
+    // 4. Auth & Data Prefetch Pipeline
+    const runInitialization = async () => {
+      const startTime = Date.now();
+
+      try {
+        const { user, isAuthenticated } = await loadInitialAuth();
+
+        if (isAuthenticated && user) {
+          if (!isCancelled) {
+            setStatusMessage('Syncing live material tracking...');
+          }
+
+          // Warm React Query cache with tracking data in parallel
+          const prefetchTasks = [
+            queryClient.prefetchQuery({
+              queryKey: ['tracking-summary'],
+              queryFn: () => scansApi.getTrackingSummary(),
+            }),
+            queryClient.prefetchQuery({
+              queryKey: ['supervisor-lots'],
+              queryFn: () => materialsApi.getSupervisorLots(),
+            }),
+          ];
+
+          // Wait for prefetch or max 2400ms timeout so app never blocks
+          await Promise.race([
+            Promise.allSettled(prefetchTasks),
+            new Promise((resolve) => setTimeout(resolve, 2400)),
+          ]);
+
+          if (!isCancelled) {
+            setStatusMessage('System Ready ✓');
+          }
+        }
+      } catch {
+        // Fallback gracefully on any storage or network failure
+      }
+
+      // Ensure minimum display duration of 1800ms for a premium visual experience
+      const elapsed = Date.now() - startTime;
+      const minDisplayTime = 1800;
+      if (elapsed < minDisplayTime) {
+        await new Promise((resolve) => setTimeout(resolve, minDisplayTime - elapsed));
+      }
+
+      if (!isCancelled) {
+        // Smoothly fade out the splash screen before entering the app
+        Animated.timing(fadeAnim, {
+          toValue: 0,
+          duration: 300,
+          easing: Easing.in(Easing.cubic),
+          useNativeDriver: true,
+        }).start(() => {
+          finishSplash();
+        });
+      }
+    };
+
+    runInitialization();
 
     return () => {
-      clearTimeout(timer);
+      isCancelled = true;
       pulse1.stop();
       pulse2.stop();
+      dotsAnim.stop();
     };
-  }, [fadeAnim, scaleAnim, pulseRing1, pulseRing2, dot1, dot2, dot3, loadInitialAuth]);
+  }, [fadeAnim, scaleAnim, pulseRing1, pulseRing2, dot1, dot2, dot3, loadInitialAuth, finishSplash]);
 
   return (
-    <View style={styles.container}>
+    <Animated.View style={[styles.container, { opacity: fadeAnim }]}>
       <StatusBar style="light" />
       <LinearGradient
         colors={['#060D17', '#0F172A', '#1E3A8A']}
@@ -104,7 +165,6 @@ export const SplashScreen: React.FC = () => {
         style={[
           styles.content,
           {
-            opacity: fadeAnim,
             transform: [{ scale: scaleAnim }],
           },
         ]}
@@ -180,10 +240,10 @@ export const SplashScreen: React.FC = () => {
           <Animated.View style={[styles.loadingDot, { opacity: dot2 }]} />
           <Animated.View style={[styles.loadingDot, { opacity: dot3 }]} />
         </View>
-        <Text style={styles.footerStatus}>Connecting live warehouse network...</Text>
+        <Text style={styles.footerStatus}>{statusMessage}</Text>
         <Text style={styles.footerVersion}>v2.5 Enterprise Edition</Text>
       </View>
-    </View>
+    </Animated.View>
   );
 };
 

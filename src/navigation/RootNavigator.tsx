@@ -36,11 +36,11 @@ const AuthNavigator: React.FC = () => {
 
 export const RootNavigator: React.FC = () => {
   const { colors, typography } = useAppTheme();
-  const isLoading = useAuthStore((s) => s.isLoading);
+  const isSplashActive = useAuthStore((s) => s.isSplashActive);
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const user = useAuthStore((s) => s.user);
 
-  if (isLoading) {
+  if (isSplashActive) {
     return <SplashScreen />;
   }
 

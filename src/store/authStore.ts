@@ -24,13 +24,15 @@ interface AuthState {
   isAuthenticated: boolean;
   isLoading: boolean;
   isOnboarded: boolean;
+  isSplashActive: boolean;
 
   setAuth: (user: User, accessToken: string, refreshToken: string) => Promise<void>;
   setTokens: (accessToken: string, refreshToken: string) => Promise<void>;
   updateUser: (user: User) => Promise<void>;
   logout: () => Promise<void>;
   setOnboarded: (value: boolean) => Promise<void>;
-  loadInitialAuth: () => Promise<void>;
+  finishSplash: () => void;
+  loadInitialAuth: () => Promise<{ user: User | null; isAuthenticated: boolean }>;
 }
 
 export const useAuthStore = create<AuthState>((set, get) => ({
@@ -40,6 +42,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   isAuthenticated: false,
   isLoading: true,
   isOnboarded: false,
+  isSplashActive: true,
 
   setAuth: async (user: User, accessToken: string, refreshToken: string) => {
     // 1. Immediately update in-memory state so screen navigates instantly
@@ -50,6 +53,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       refreshToken,
       isAuthenticated: true,
       isLoading: false,
+      isSplashActive: false,
     });
 
     // 2. Persist to SecureStore in parallel (non-blocking)
@@ -82,6 +86,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       refreshToken: null,
       isAuthenticated: false,
       isLoading: false,
+      isSplashActive: false,
     });
 
     syncOneSignalUser(null);
@@ -99,6 +104,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       // ignore
     }
     set({ isOnboarded: value });
+  },
+
+  finishSplash: () => {
+    set({ isSplashActive: false, isLoading: false });
   },
 
   loadInitialAuth: async () => {
@@ -129,8 +138,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         accessToken,
         refreshToken,
         isAuthenticated,
-        isLoading: false,
       });
+
+      return { user, isAuthenticated };
     } catch {
       set({
         isOnboarded: false,
@@ -138,8 +148,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         accessToken: null,
         refreshToken: null,
         isAuthenticated: false,
-        isLoading: false,
       });
+      return { user: null, isAuthenticated: false };
     }
   },
 }));

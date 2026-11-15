@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import {
+  ActivityIndicator,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -363,7 +364,11 @@ export const GateHomeScreen: React.FC = () => {
               <Text style={[styles.metricLabel, { color: colors.primary }]}>TOTAL</Text>
               <Ionicons name="barcode-outline" size={14} color={colors.primary} />
             </View>
-            <Text style={[styles.metricValue, { color: colors.primary }]}>{liveRecords.length}</Text>
+            {loadingTracking && liveRecords.length === 0 ? (
+              <ActivityIndicator size="small" color={colors.primary} style={{ marginVertical: 3 }} />
+            ) : (
+              <Text style={[styles.metricValue, { color: colors.primary }]}>{liveRecords.length}</Text>
+            )}
             <Text style={[styles.metricSub, { color: colors.textSecondary }]}>All Scans</Text>
           </View>
         </Pressable>
@@ -383,7 +388,11 @@ export const GateHomeScreen: React.FC = () => {
               <Text style={[styles.metricLabel, { color: '#B45309' }]}>AT GATE</Text>
               <Ionicons name="time-outline" size={14} color="#D97706" />
             </View>
-            <Text style={[styles.metricValue, { color: '#B45309' }]}>{pendingRecords.length}</Text>
+            {loadingTracking && liveRecords.length === 0 ? (
+              <ActivityIndicator size="small" color="#D97706" style={{ marginVertical: 3 }} />
+            ) : (
+              <Text style={[styles.metricValue, { color: '#B45309' }]}>{pendingRecords.length}</Text>
+            )}
             <Text style={[styles.metricSub, { color: isDark ? '#CBD5E1' : '#78350F' }]}>Waiting Pickup</Text>
           </View>
         </Pressable>
@@ -403,7 +412,11 @@ export const GateHomeScreen: React.FC = () => {
               <Text style={[styles.metricLabel, { color: '#15803D' }]}>PICKED</Text>
               <Ionicons name="checkmark-done" size={14} color="#16A34A" />
             </View>
-            <Text style={[styles.metricValue, { color: '#15803D' }]}>{doneRecords.length}</Text>
+            {loadingTracking && liveRecords.length === 0 ? (
+              <ActivityIndicator size="small" color="#16A34A" style={{ marginVertical: 3 }} />
+            ) : (
+              <Text style={[styles.metricValue, { color: '#15803D' }]}>{doneRecords.length}</Text>
+            )}
             <Text style={[styles.metricSub, { color: isDark ? '#CBD5E1' : '#14532D' }]}>Completed</Text>
           </View>
         </Pressable>
@@ -416,7 +429,7 @@ export const GateHomeScreen: React.FC = () => {
           <Text style={[styles.sectionTitle, { color: colors.text }]}>Gate Inward Queue</Text>
         </View>
         <Text style={[styles.sectionCount, { color: colors.primary }]}>
-          {filteredRecords.length} of {liveRecords.length}
+          {loadingTracking && liveRecords.length === 0 ? 'Syncing...' : `${filteredRecords.length} of ${liveRecords.length}`}
         </Text>
       </View>
 
@@ -490,7 +503,17 @@ export const GateHomeScreen: React.FC = () => {
       </View>
 
       {/* Material Cards */}
-      {filteredRecords.length === 0 ? (
+      {loadingTracking && liveRecords.length === 0 ? (
+        <Card variant="subtle" padding={24} style={{ alignItems: 'center', marginTop: 8 }}>
+          <ActivityIndicator size="large" color={colors.primary} />
+          <Text style={{ fontSize: 14, fontWeight: '700', marginTop: 12, color: colors.text }}>
+            Syncing Live Inward Records...
+          </Text>
+          <Text style={{ fontSize: 12, color: colors.textSecondary, marginTop: 4, textAlign: 'center' }}>
+            Fetching verified scans and PO entries from database.
+          </Text>
+        </Card>
+      ) : filteredRecords.length === 0 ? (
         <Card variant="subtle" padding={18} style={{ alignItems: 'center', marginTop: 4 }}>
           <Ionicons
             name={activeFilter === 'pending' ? 'checkmark-circle-outline' : 'cube-outline'}
