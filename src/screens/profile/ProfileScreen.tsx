@@ -12,7 +12,7 @@ import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { authApi } from '../../api/endpoints';
-import { getErrorMessage, getActiveBaseUrl, setCustomBaseUrl, resolveDefaultBaseUrl, LATEST_PC_IP } from '../../api/client';
+import { getErrorMessage } from '../../api/client';
 import { useAuthStore } from '../../store/authStore';
 import { useThemeStore, ThemeMode } from '../../store/themeStore';
 import { useAppTheme } from '../../theme';
@@ -23,7 +23,6 @@ import { Button } from '../../components/Button';
 import { TextField } from '../../components/TextField';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { useToast } from '../../components/Toast';
-import { useTrackingStore } from '../../store/trackingStore';
 
 const passwordSchema = z.object({
   currentPassword: z.string().min(1, 'Current password is required'),
@@ -33,7 +32,7 @@ const passwordSchema = z.object({
 type PasswordFormData = z.infer<typeof passwordSchema>;
 
 export const ProfileScreen: React.FC = () => {
-  const { colors, typography, borderRadius, isDark } = useAppTheme();
+  const { colors, typography, isDark } = useAppTheme();
   const user = useAuthStore((s) => s.user);
   const updateUser = useAuthStore((s) => s.updateUser);
   const setTokens = useAuthStore((s) => s.setTokens);
@@ -41,9 +40,12 @@ export const ProfileScreen: React.FC = () => {
   const logout = useAuthStore((s) => s.logout);
   const themeMode = useThemeStore((s) => s.mode);
   const setThemeMode = useThemeStore((s) => s.setMode);
-  const exportAllScansReport = useTrackingStore((s) => s.exportAllScansReport);
   const { showToast } = useToast();
   const isAdmin = user?.baseRole === 'admin' || user?.role === 'admin';
+
+  const [logoutModalVisible, setLogoutModalVisible] = useState(false);
+  const [passwordModalVisible, setPasswordModalVisible] = useState(false);
+  const [changingPassword, setChangingPassword] = useState(false);
 
   const handleSwitchPanel = async (targetRole: 'gate' | 'store' | 'supervisor' | 'admin', fallbackName: string) => {
     if (!user) return;
@@ -66,56 +68,6 @@ export const ProfileScreen: React.FC = () => {
     }
   };
 
-  const [logoutModalVisible, setLogoutModalVisible] = useState(false);
-  const [passwordModalVisible, setPasswordModalVisible] = useState(false);
-  const [changingPassword, setChangingPassword] = useState(false);
-
-  // Server IP / Host management
-  const [serverUrl, setServerUrl] = useState(getActiveBaseUrl());
-  const [serverModalVisible, setServerModalVisible] = useState(false);
-  const [serverInput, setServerInput] = useState(getActiveBaseUrl());
-  const [testingServer, setTestingServer] = useState(false);
-  const [testResult, setTestResult] = useState<{ ok: boolean; msg: string } | null>(null);
-
-  const handleApplyServer = (url: string) => {
-    const formatted = url.trim().replace(/\/+$/, '');
-    setCustomBaseUrl(formatted);
-    setServerUrl(formatted);
-    setServerModalVisible(false);
-    showToast({ message: `Server IP updated to ${formatted}`, type: 'success' });
-  };
-
-  const handleResetToLatestIp = () => {
-    setCustomBaseUrl(LATEST_PC_IP);
-    setServerUrl(LATEST_PC_IP);
-    setServerInput(LATEST_PC_IP);
-    showToast({ message: `Updated to Latest IP: ${LATEST_PC_IP}`, type: 'success' });
-  };
-
-  const testServerConnection = async (urlToTest: string) => {
-    try {
-      setTestingServer(true);
-      setTestResult(null);
-      const target = urlToTest.trim().replace(/\/+$/, '');
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 6000);
-      const res = await fetch(`${target}/health`, { signal: controller.signal });
-      clearTimeout(timer);
-      if (res.ok) {
-        setTestResult({ ok: true, msg: 'Connected successfully to backend!' });
-      } else {
-        setTestResult({ ok: false, msg: `Server returned HTTP ${res.status}` });
-      }
-    } catch (e: any) {
-      setTestResult({
-        ok: false,
-        msg: e.name === 'AbortError' ? 'Connection timed out (check Wi-Fi)' : (e.message || 'Cannot reach host'),
-      });
-    } finally {
-      setTestingServer(false);
-    }
-  };
-
   const {
     control,
     handleSubmit,
@@ -131,9 +83,7 @@ export const ProfileScreen: React.FC = () => {
 
   const handleLogout = async () => {
     setLogoutModalVisible(false);
-    // Fire API logout in background without blocking UI
     authApi.logout(refreshToken).catch(() => {});
-    // Instantly sign out on device
     await logout();
     showToast({ message: 'Signed out successfully', type: 'info' });
   };
@@ -152,7 +102,6 @@ export const ProfileScreen: React.FC = () => {
         message: 'Password changed. Please sign in with your new password.',
         type: 'success',
       });
-      // Logout after password change as required
       await logout();
     } catch (err) {
       const msg = getErrorMessage(err, 'Failed to update password');
@@ -168,16 +117,42 @@ export const ProfileScreen: React.FC = () => {
     { mode: 'dark', label: 'Dark', icon: 'moon-outline' },
   ];
 
+  // Format readable role and station title
+  const roleDisplay = user?.role === 'gate'
+    ? 'Gate Security'
+    : user?.role === 'store'
+    ? 'Store Officer'
+    : user?.role === 'supervisor'
+    ? 'Supervisor'
+    : 'System Administrator';
+
+  const stationDisplay = user?.role === 'gate'
+    ? 'Factory Inward Gate 1'
+    : user?.role === 'store'
+    ? 'Main Warehouse Store'
+    : user?.role === 'supervisor'
+    ? 'Floor & Quality Inspection'
+    : 'Enterprise Admin Console';
+
+  const roleThemeColor = user?.role === 'gate'
+    ? '#10B981'
+    : user?.role === 'store'
+    ? '#8B5CF6'
+    : user?.role === 'supervisor'
+    ? '#0284C7'
+    : '#F59E0B';
+
   return (
     <ScrollView
       style={[styles.container, { backgroundColor: colors.bg }]}
       contentContainerStyle={styles.content}
       showsVerticalScrollIndicator={false}
     >
-      {/* User Info Header Card */}
-      <Card padding={24} style={styles.userCard}>
-        <View style={styles.avatarRow}>
+      {/* 1. User Profile Hero Card */}
+      <Card padding={24} style={styles.userHeroCard}>
+        <View style={styles.avatarContainer}>
           <Avatar name={user?.name || 'User'} size="xl" />
+          <View style={[styles.activeStatusDot, { borderColor: colors.surface }]} />
         </View>
 
         <Text
@@ -190,7 +165,7 @@ export const ProfileScreen: React.FC = () => {
             },
           ]}
         >
-          {user?.name}
+          {user?.name || 'User Name'}
         </Text>
 
         <Text
@@ -199,19 +174,181 @@ export const ProfileScreen: React.FC = () => {
             {
               color: colors.textSecondary,
               fontSize: typography.fontSize.sm,
-              fontFamily: typography.fontFamily.regular,
+              fontFamily: typography.fontFamily.medium,
             },
           ]}
         >
-          {user?.email}
+          {user?.email || 'user@materialscan.com'}
         </Text>
 
         <View style={styles.badgeRow}>
-          <RoleBadge role={user?.role || 'user'} size="md" />
+          <View
+            style={[
+              styles.roleTagPill,
+              {
+                backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.04)',
+                borderColor: roleThemeColor,
+              },
+            ]}
+          >
+            <View style={[styles.roleTagDot, { backgroundColor: roleThemeColor }]} />
+            <Text style={[styles.roleTagText, { color: colors.text }]}>
+              {roleDisplay.toUpperCase()}
+            </Text>
+          </View>
         </View>
       </Card>
 
-      {/* Appearance / Theme Settings */}
+      {/* 2. Focused User Details Card (Only Name, Email, Gate/Station, User ID) */}
+      <Card padding={18} style={styles.sectionCard}>
+        <View style={styles.sectionHeaderRow}>
+          <Ionicons name="person-circle-outline" size={20} color={colors.primary} />
+          <Text
+            style={[
+              styles.sectionTitle,
+              {
+                color: colors.text,
+                fontSize: typography.fontSize.base,
+                fontFamily: typography.fontFamily.semiBold,
+              },
+            ]}
+          >
+            User Details
+          </Text>
+        </View>
+
+        <View style={[styles.detailBox, { backgroundColor: colors.surfaceSubtle, borderColor: colors.border }]}>
+          {/* Full Name */}
+          <View style={[styles.detailRow, { borderBottomColor: colors.border }]}>
+            <View style={styles.detailKeyRow}>
+              <Ionicons name="person-outline" size={16} color={colors.textSecondary} />
+              <Text style={[styles.detailKey, { color: colors.textSecondary }]}>Full Name</Text>
+            </View>
+            <Text style={[styles.detailVal, { color: colors.text }]}>
+              {user?.name || '-'}
+            </Text>
+          </View>
+
+          {/* Email Address */}
+          <View style={[styles.detailRow, { borderBottomColor: colors.border }]}>
+            <View style={styles.detailKeyRow}>
+              <Ionicons name="mail-outline" size={16} color={colors.textSecondary} />
+              <Text style={[styles.detailKey, { color: colors.textSecondary }]}>Email</Text>
+            </View>
+            <Text style={[styles.detailVal, { color: colors.text }]}>
+              {user?.email || '-'}
+            </Text>
+          </View>
+
+          {/* Assigned Panel / Gate */}
+          <View style={[styles.detailRow, { borderBottomColor: colors.border }]}>
+            <View style={styles.detailKeyRow}>
+              <Ionicons name="shield-checkmark-outline" size={16} color={roleThemeColor} />
+              <Text style={[styles.detailKey, { color: colors.textSecondary }]}>Assigned Role</Text>
+            </View>
+            <View style={styles.roleValueBadge}>
+              <Text style={[styles.roleValueText, { color: roleThemeColor }]}>
+                {roleDisplay}
+              </Text>
+            </View>
+          </View>
+
+          {/* Station / Gate Post */}
+          <View style={[styles.detailRow, { borderBottomColor: colors.border }]}>
+            <View style={styles.detailKeyRow}>
+              <Ionicons name="location-outline" size={16} color={colors.textSecondary} />
+              <Text style={[styles.detailKey, { color: colors.textSecondary }]}>Gate / Station</Text>
+            </View>
+            <Text style={[styles.detailVal, { color: colors.text, fontWeight: '600' }]}>
+              {stationDisplay}
+            </Text>
+          </View>
+
+          {/* User ID */}
+          <View style={[styles.detailRow, { borderBottomWidth: 0 }]}>
+            <View style={styles.detailKeyRow}>
+              <Ionicons name="id-card-outline" size={16} color={colors.textSecondary} />
+              <Text style={[styles.detailKey, { color: colors.textSecondary }]}>User ID</Text>
+            </View>
+            <Text style={[styles.detailVal, { color: colors.textSecondary, fontFamily: typography.fontFamily.semiBold }]}>
+              #{user?.id || '504'}
+            </Text>
+          </View>
+        </View>
+      </Card>
+
+      {/* 3. Admin-Only Panel Switcher (Visible ONLY when user is an administrator) */}
+      {isAdmin && (
+        <Card padding={16} style={styles.sectionCard}>
+          <View style={styles.sectionHeaderRow}>
+            <Ionicons name="swap-horizontal" size={20} color={colors.primary} />
+            <Text
+              style={[
+                styles.sectionTitle,
+                {
+                  color: colors.text,
+                  fontSize: typography.fontSize.base,
+                  fontFamily: typography.fontFamily.semiBold,
+                },
+              ]}
+            >
+              Switch Panel (Admin)
+            </Text>
+          </View>
+
+          <View style={styles.panelSwitcherRow}>
+            <Pressable
+              style={[
+                styles.panelChip,
+                user?.role === 'gate' && styles.panelChipActiveGate,
+                { borderColor: user?.role === 'gate' ? '#10B981' : colors.border },
+              ]}
+              onPress={() => handleSwitchPanel('gate', 'Ramesh Security (Gate 1)')}
+            >
+              <Ionicons name="shield-checkmark" size={14} color={user?.role === 'gate' ? '#059669' : colors.textSecondary} />
+              <Text style={[styles.panelChipText, { color: user?.role === 'gate' ? '#059669' : colors.text }]}>Gate</Text>
+            </Pressable>
+
+            <Pressable
+              style={[
+                styles.panelChip,
+                user?.role === 'store' && { backgroundColor: isDark ? '#2E1065' : '#F5F3FF', borderColor: '#7C3AED' },
+                { borderColor: user?.role === 'store' ? '#7C3AED' : colors.border },
+              ]}
+              onPress={() => handleSwitchPanel('store', 'Store Manager (Main Store)')}
+            >
+              <Ionicons name="file-tray-full" size={14} color={user?.role === 'store' ? '#7C3AED' : colors.textSecondary} />
+              <Text style={[styles.panelChipText, { color: user?.role === 'store' ? '#7C3AED' : colors.text }]}>Store</Text>
+            </Pressable>
+
+            <Pressable
+              style={[
+                styles.panelChip,
+                user?.role === 'supervisor' && styles.panelChipActiveSup,
+                { borderColor: user?.role === 'supervisor' ? '#0284C7' : colors.border },
+              ]}
+              onPress={() => handleSwitchPanel('supervisor', 'Amit Kumar (Warehouse A)')}
+            >
+              <Ionicons name="construct" size={14} color={user?.role === 'supervisor' ? '#0284C7' : colors.textSecondary} />
+              <Text style={[styles.panelChipText, { color: user?.role === 'supervisor' ? '#0284C7' : colors.text }]}>Supervisor</Text>
+            </Pressable>
+
+            <Pressable
+              style={[
+                styles.panelChip,
+                user?.role === 'admin' && styles.panelChipActiveAdmin,
+                { borderColor: user?.role === 'admin' ? colors.primary : colors.border },
+              ]}
+              onPress={() => handleSwitchPanel('admin', 'Admin User')}
+            >
+              <Ionicons name="key" size={14} color={user?.role === 'admin' ? colors.primary : colors.textSecondary} />
+              <Text style={[styles.panelChipText, { color: user?.role === 'admin' ? colors.primary : colors.text }]}>Admin</Text>
+            </Pressable>
+          </View>
+        </Card>
+      )}
+
+      {/* 4. Appearance / Theme Card */}
       <Card padding={16} style={styles.sectionCard}>
         <View style={styles.sectionHeaderRow}>
           <Ionicons name="color-palette-outline" size={20} color={colors.primary} />
@@ -240,12 +377,7 @@ export const ProfileScreen: React.FC = () => {
                 onPress={() => setThemeMode(opt.mode)}
                 style={[
                   styles.themeOption,
-                  isSelected
-                    ? [
-                        styles.themeOptionActive,
-                        { backgroundColor: colors.surface },
-                      ]
-                    : null,
+                  isSelected ? [styles.themeOptionActive, { backgroundColor: colors.surface }] : null,
                 ]}
               >
                 <Ionicons
@@ -259,9 +391,7 @@ export const ProfileScreen: React.FC = () => {
                     styles.themeOptionText,
                     {
                       color: isSelected ? colors.primary : colors.textSecondary,
-                      fontFamily: isSelected
-                        ? typography.fontFamily.semiBold
-                        : typography.fontFamily.medium,
+                      fontFamily: isSelected ? typography.fontFamily.semiBold : typography.fontFamily.medium,
                       fontSize: typography.fontSize.sm,
                     },
                   ]}
@@ -274,297 +404,10 @@ export const ProfileScreen: React.FC = () => {
         </View>
       </Card>
 
-      {/* Role Panel Management */}
-      {isAdmin ? (
-        /* Admin-Only 3 Panel Role Switcher Card */
-        <Card padding={16} style={styles.sectionCard}>
-          <View style={styles.sectionHeaderRow}>
-            <Ionicons name="swap-horizontal" size={20} color={colors.primary} />
-            <Text
-              style={[
-                styles.sectionTitle,
-                {
-                  color: colors.text,
-                  fontSize: typography.fontSize.base,
-                  fontFamily: typography.fontFamily.semiBold,
-                },
-              ]}
-            >
-              Switch Active Panel (Admin Only)
-            </Text>
-          </View>
-          <Text style={[styles.sectionSubtitle, { color: colors.textSecondary }]}>
-            As an Administrator, you can view and test all 3 panels:
-          </Text>
-
-          <View style={styles.panelSwitcherRow}>
-            <Pressable
-              style={[
-                styles.panelChip,
-                user?.role === 'gate' && styles.panelChipActiveGate,
-                { borderColor: user?.role === 'gate' ? '#10B981' : colors.border },
-              ]}
-              onPress={() => handleSwitchPanel('gate', 'Ramesh Security (Gate 1)')}
-            >
-              <Ionicons
-                name="shield-checkmark"
-                size={15}
-                color={user?.role === 'gate' ? '#059669' : colors.textSecondary}
-              />
-              <Text
-                style={[
-                  styles.panelChipText,
-                  { color: user?.role === 'gate' ? '#059669' : colors.text },
-                ]}
-              >
-                Gate Panel
-              </Text>
-            </Pressable>
-
-            <Pressable
-              style={[
-                styles.panelChip,
-                user?.role === 'store' && { backgroundColor: isDark ? '#2E1065' : '#F5F3FF', borderColor: '#7C3AED' },
-                { borderColor: user?.role === 'store' ? '#7C3AED' : colors.border },
-              ]}
-              onPress={() => handleSwitchPanel('store', 'Store Manager (Main Store)')}
-            >
-              <Ionicons
-                name="file-tray-full"
-                size={15}
-                color={user?.role === 'store' ? '#7C3AED' : colors.textSecondary}
-              />
-              <Text
-                style={[
-                  styles.panelChipText,
-                  { color: user?.role === 'store' ? '#7C3AED' : colors.text },
-                ]}
-              >
-                Store
-              </Text>
-            </Pressable>
-
-            <Pressable
-              style={[
-                styles.panelChip,
-                user?.role === 'supervisor' && styles.panelChipActiveSup,
-                { borderColor: user?.role === 'supervisor' ? '#0284C7' : colors.border },
-              ]}
-              onPress={() => handleSwitchPanel('supervisor', 'Amit Kumar (Warehouse A)')}
-            >
-              <Ionicons
-                name="construct"
-                size={15}
-                color={user?.role === 'supervisor' ? '#0284C7' : colors.textSecondary}
-              />
-              <Text
-                style={[
-                  styles.panelChipText,
-                  { color: user?.role === 'supervisor' ? '#0284C7' : colors.text },
-                ]}
-              >
-                Supervisor
-              </Text>
-            </Pressable>
-
-            <Pressable
-              style={[
-                styles.panelChip,
-                user?.role === 'admin' && styles.panelChipActiveAdmin,
-                { borderColor: user?.role === 'admin' ? colors.primary : colors.border },
-              ]}
-              onPress={() => handleSwitchPanel('admin', 'Admin User')}
-            >
-              <Ionicons
-                name="key"
-                size={15}
-                color={user?.role === 'admin' ? colors.primary : colors.textSecondary}
-              />
-              <Text
-                style={[
-                  styles.panelChipText,
-                  { color: user?.role === 'admin' ? colors.primary : colors.text },
-                ]}
-              >
-                Admin
-              </Text>
-            </Pressable>
-          </View>
-        </Card>
-      ) : (
-        /* Non-Admin: Own Role & Station Details Card */
-        <Card padding={16} style={styles.sectionCard}>
-          <View style={styles.sectionHeaderRow}>
-            <Ionicons
-              name={user?.role === 'gate' ? 'shield-checkmark' : 'construct'}
-              size={20}
-              color={user?.role === 'gate' ? '#059669' : '#0284C7'}
-            />
-            <Text
-              style={[
-                styles.sectionTitle,
-                {
-                  color: colors.text,
-                  fontSize: typography.fontSize.base,
-                  fontFamily: typography.fontFamily.semiBold,
-                },
-              ]}
-            >
-              My Station & Role Details
-            </Text>
-          </View>
-          <Text style={[styles.sectionSubtitle, { color: colors.textSecondary }]}>
-            Your account is locked to your assigned operational role.
-          </Text>
-
-          <View style={[styles.detailBox, { backgroundColor: colors.surfaceSubtle, borderColor: colors.border }]}>
-            <View style={[styles.detailRow, { borderBottomColor: colors.border }]}>
-              <Text style={[styles.detailKey, { color: colors.textSecondary }]}>Assigned Role</Text>
-              <View style={styles.detailBadge}>
-                <Ionicons
-                  name={user?.role === 'gate' ? 'shield-checkmark' : 'construct'}
-                  size={13}
-                  color={user?.role === 'gate' ? '#059669' : '#0284C7'}
-                />
-                <Text
-                  style={[
-                    styles.detailBadgeText,
-                    { color: user?.role === 'gate' ? '#059669' : '#0284C7' },
-                  ]}
-                >
-                  {user?.role === 'gate' ? 'Gate Security Officer' : 'Warehouse Supervisor'}
-                </Text>
-              </View>
-            </View>
-
-            <View style={[styles.detailRow, { borderBottomColor: colors.border }]}>
-              <Text style={[styles.detailKey, { color: colors.textSecondary }]}>Station Post</Text>
-              <Text style={[styles.detailVal, { color: colors.text }]}>
-                {user?.role === 'gate' ? 'Factory Inward Gate 1' : 'Receiving Warehouse Bay A'}
-              </Text>
-            </View>
-
-            <View style={[styles.detailRow, { borderBottomColor: colors.border }]}>
-              <Text style={[styles.detailKey, { color: colors.textSecondary }]}>Access Scope</Text>
-              <Text style={[styles.detailVal, { color: colors.text }]}>
-                {user?.role === 'gate' ? 'Gate Scans & Inward POs Only' : 'Receiving Queue & Pickups Only'}
-              </Text>
-            </View>
-
-            <View style={[styles.detailRow, { borderBottomWidth: 0 }]}>
-              <Text style={[styles.detailKey, { color: colors.textSecondary }]}>Panel Switcher</Text>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                <Ionicons name="lock-closed" size={13} color={colors.textSecondary} />
-                <Text style={[styles.detailVal, { color: colors.textSecondary, fontStyle: 'italic' }]}>
-                  Locked (Admin Only)
-                </Text>
-              </View>
-            </View>
-          </View>
-        </Card>
-      )}
-
-      {/* Export Report Card */}
+      {/* 5. Account Security & Session */}
       <Card padding={16} style={styles.sectionCard}>
         <View style={styles.sectionHeaderRow}>
-          <Ionicons name="document-text-outline" size={20} color={colors.primary} />
-          <Text
-            style={[
-              styles.sectionTitle,
-              {
-                color: colors.text,
-                fontSize: typography.fontSize.base,
-                fontFamily: typography.fontFamily.semiBold,
-              },
-            ]}
-          >
-            Inward Scans Export
-          </Text>
-        </View>
-        <Text style={[styles.sectionSubtitle, { color: colors.textSecondary }]}>
-          Share or export full details of Gate and Supervisor scans with timestamps and issues.
-        </Text>
-        <Button
-          label="Export All Scans Report (CSV)"
-          variant="outline"
-          size="md"
-          onPress={exportAllScansReport}
-          icon={<Ionicons name="share-outline" size={18} color={colors.primary} />}
-          style={{ marginTop: 10 }}
-        />
-      </Card>
-
-      {/* Backend Server IP Connection */}
-      <Card padding={16} style={styles.sectionCard}>
-        <View style={styles.sectionHeaderRow}>
-          <Ionicons name="server-outline" size={20} color={colors.primary} />
-          <Text
-            style={[
-              styles.sectionTitle,
-              {
-                color: colors.text,
-                fontSize: typography.fontSize.base,
-                fontFamily: typography.fontFamily.semiBold,
-              },
-            ]}
-          >
-            Backend Server IP Connection
-          </Text>
-        </View>
-        <Text style={[styles.sectionSubtitle, { color: colors.textSecondary }]}>
-          Active host address for scanner sync, gate verification & alerts:
-        </Text>
-
-        <View
-          style={{
-            backgroundColor: colors.surfaceSubtle,
-            borderWidth: 1,
-            borderColor: colors.border,
-            borderRadius: 10,
-            padding: 12,
-            marginTop: 10,
-          }}
-        >
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-            <Text style={{ fontSize: 10, fontWeight: '700', color: colors.textSecondary, textTransform: 'uppercase' }}>
-              Connected Host URL
-            </Text>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#ECFDF5', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 }}>
-              <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: '#059669' }} />
-              <Text style={{ fontSize: 10, fontWeight: '700', color: '#059669' }}>Active</Text>
-            </View>
-          </View>
-          <Text style={{ fontSize: 15, fontWeight: '700', color: colors.text, marginTop: 4 }}>
-            {serverUrl}
-          </Text>
-        </View>
-
-        <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
-          <Button
-            label="✨ Set Latest PC IP"
-            variant="primary"
-            size="sm"
-            onPress={handleResetToLatestIp}
-            style={{ flex: 1 }}
-          />
-          <Button
-            label="Change / Test IP"
-            variant="outline"
-            size="sm"
-            onPress={() => {
-              setServerInput(serverUrl);
-              setTestResult(null);
-              setServerModalVisible(true);
-            }}
-            style={{ flex: 1 }}
-          />
-        </View>
-      </Card>
-
-      {/* Account Security Settings */}
-      <Card padding={16} style={styles.sectionCard}>
-        <View style={styles.sectionHeaderRow}>
-          <Ionicons name="shield-checkmark-outline" size={20} color={colors.primary} />
+          <Ionicons name="shield-outline" size={20} color={colors.primary} />
           <Text
             style={[
               styles.sectionTitle,
@@ -587,9 +430,7 @@ export const ProfileScreen: React.FC = () => {
         >
           <View style={styles.menuItemLeft}>
             <Ionicons name="key-outline" size={20} color={colors.textSecondary} />
-            <Text style={[styles.menuItemText, { color: colors.text }]}>
-              Change Password
-            </Text>
+            <Text style={[styles.menuItemText, { color: colors.text }]}>Change Password</Text>
           </View>
           <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} />
         </Pressable>
@@ -598,129 +439,100 @@ export const ProfileScreen: React.FC = () => {
           accessibilityRole="button"
           accessibilityLabel="Sign out"
           onPress={() => setLogoutModalVisible(true)}
-          style={styles.menuItem}
+          style={[styles.menuItem, styles.logoutMenuItem]}
         >
           <View style={styles.menuItemLeft}>
             <Ionicons name="log-out-outline" size={20} color={colors.error} />
-            <Text style={[styles.menuItemText, { color: colors.error }]}>
+            <Text style={[styles.menuItemText, { color: colors.error, fontFamily: typography.fontFamily.semiBold }]}>
               Sign Out
             </Text>
           </View>
-          <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} />
+          <Ionicons name="chevron-forward" size={18} color={colors.error} />
         </Pressable>
       </Card>
 
-      {/* App Version Info */}
-      <View style={styles.versionFooter}>
-        <Text style={[styles.versionText, { color: colors.textSecondary }]}>
-          MaterialScan v1.0.0
+      {/* App Build Brand Tag */}
+      <View style={styles.buildFooter}>
+        <Text style={[styles.buildTag, { color: colors.textSecondary }]}>
+          MaterialScan • Enterprise Logistics Suite
         </Text>
-        <Text style={[styles.versionSub, { color: colors.textSecondary }]}>
-          Expo SDK 58 • React Native 0.88
+        <Text style={[styles.buildSub, { color: colors.textSecondary }]}>
+          v2.5.0 • Realtime FCM Active
         </Text>
       </View>
 
       {/* Change Password Modal */}
       <Modal
         visible={passwordModalVisible}
-        transparent
         animationType="slide"
+        transparent
         onRequestClose={() => setPasswordModalVisible(false)}
       >
         <View style={styles.modalOverlay}>
-          <View
-            style={[
-              styles.modalCard,
-              {
-                backgroundColor: colors.surface,
-                borderRadius: borderRadius.lg,
-              },
-            ]}
-          >
-            <View style={styles.modalHeaderRow}>
-              <Text
-                style={[
-                  styles.modalTitle,
-                  {
-                    color: colors.text,
-                    fontSize: typography.fontSize.xl,
-                    fontFamily: typography.fontFamily.bold,
-                  },
-                ]}
-              >
-                Change Password
-              </Text>
+          <View style={[styles.modalContent, { backgroundColor: colors.surface }]}>
+            <View style={styles.modalHeader}>
+              <Text style={[styles.modalTitle, { color: colors.text }]}>Change Password</Text>
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Close"
-                onPress={() => setPasswordModalVisible(false)}
-                hitSlop={8}
+                onPress={() => {
+                  setPasswordModalVisible(false);
+                  reset();
+                }}
               >
-                <Ionicons name="close" size={22} color={colors.textSecondary} />
+                <Ionicons name="close" size={24} color={colors.textSecondary} />
               </Pressable>
             </View>
 
-            <Text
-              style={[
-                styles.modalDesc,
-                {
-                  color: colors.textSecondary,
-                  fontSize: typography.fontSize.sm,
-                  fontFamily: typography.fontFamily.regular,
-                },
-              ]}
-            >
-              You will be signed out afterward to verify your new password.
-            </Text>
+            <View style={styles.modalForm}>
+              <Controller
+                control={control}
+                name="currentPassword"
+                render={({ field: { onChange, onBlur, value } }) => (
+                  <TextField
+                    label="Current Password"
+                    placeholder="Enter current password"
+                    secureTextEntry
+                    value={value}
+                    onBlur={onBlur}
+                    onChangeText={onChange}
+                    error={errors.currentPassword?.message}
+                  />
+                )}
+              />
 
-            <Controller
-              control={control}
-              name="currentPassword"
-              render={({ field: { onChange, onBlur, value } }) => (
-                <TextField
-                  label="Current Password"
-                  placeholder="Enter current password"
-                  secureTextEntry
-                  value={value}
-                  onBlur={onBlur}
-                  onChangeText={onChange}
-                  error={errors.currentPassword?.message}
-                />
-              )}
-            />
+              <Controller
+                control={control}
+                name="newPassword"
+                render={({ field: { onChange, onBlur, value } }) => (
+                  <TextField
+                    label="New Password"
+                    placeholder="At least 8 characters"
+                    secureTextEntry
+                    value={value}
+                    onBlur={onBlur}
+                    onChangeText={onChange}
+                    error={errors.newPassword?.message}
+                  />
+                )}
+              />
 
-            <Controller
-              control={control}
-              name="newPassword"
-              render={({ field: { onChange, onBlur, value } }) => (
-                <TextField
-                  label="New Password"
-                  placeholder="At least 8 characters"
-                  secureTextEntry
-                  value={value}
-                  onBlur={onBlur}
-                  onChangeText={onChange}
-                  error={errors.newPassword?.message}
-                />
-              )}
-            />
-
-            <View style={styles.modalButtonsRow}>
-              <View style={styles.modalCol}>
+              <View style={styles.modalActions}>
                 <Button
                   label="Cancel"
-                  onPress={() => setPasswordModalVisible(false)}
                   variant="outline"
-                  size="sm"
-                  disabled={changingPassword}
+                  onPress={() => {
+                    setPasswordModalVisible(false);
+                    reset();
+                  }}
+                  style={{ flex: 1 }}
                 />
-              </View>
-              <View style={[styles.modalCol, styles.modalColGap]}>
                 <Button
                   label="Update Password"
+                  variant="primary"
                   onPress={handleSubmit(handleChangePassword)}
                   loading={changingPassword}
-                  size="sm"
+                  style={{ flex: 1 }}
                 />
               </View>
             </View>
@@ -728,176 +540,14 @@ export const ProfileScreen: React.FC = () => {
         </View>
       </Modal>
 
-      {/* Server IP Configuration Modal */}
-      <Modal
-        visible={serverModalVisible}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setServerModalVisible(false)}
-      >
-        <View style={styles.modalOverlay}>
-          <View
-            style={[
-              styles.modalCard,
-              {
-                backgroundColor: colors.surface,
-                borderRadius: borderRadius.lg,
-              },
-            ]}
-          >
-            <View style={styles.modalHeaderRow}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <Ionicons name="server" size={20} color={colors.primary} />
-                <Text
-                  style={[
-                    styles.modalTitle,
-                    {
-                      color: colors.text,
-                      fontSize: typography.fontSize.lg,
-                      fontFamily: typography.fontFamily.bold,
-                    },
-                  ]}
-                >
-                  Server Connection IP
-                </Text>
-              </View>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Close server modal"
-                onPress={() => setServerModalVisible(false)}
-                hitSlop={8}
-              >
-                <Ionicons name="close" size={22} color={colors.textSecondary} />
-              </Pressable>
-            </View>
-
-            <Text
-              style={[
-                styles.modalDesc,
-                {
-                  color: colors.textSecondary,
-                  fontSize: typography.fontSize.sm,
-                  fontFamily: typography.fontFamily.regular,
-                },
-              ]}
-            >
-              Enter the backend host URL or pick a quick preset below:
-            </Text>
-
-            <TextField
-              label="Backend Host URL"
-              value={serverInput}
-              onChangeText={setServerInput}
-              placeholder="https://po-tracking-app.onrender.com"
-              autoCapitalize="none"
-              autoCorrect={false}
-              leftIcon={<Ionicons name="link-outline" size={18} color={colors.textSecondary} />}
-            />
-
-            <Text style={{ fontSize: 11, fontWeight: '700', color: colors.textSecondary, marginTop: 10, marginBottom: 6, textTransform: 'uppercase' }}>
-              Quick Presets:
-            </Text>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
-              <Pressable
-                style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, borderWidth: 1, borderColor: '#16A34A', backgroundColor: '#DCFCE7' }}
-                onPress={() => {
-                  setServerInput('https://po-tracking-app.onrender.com');
-                  testServerConnection('https://po-tracking-app.onrender.com');
-                }}
-              >
-                <Text style={{ fontSize: 11, fontWeight: '700', color: '#166534' }}>
-                  🌐 Render Cloud (Production)
-                </Text>
-              </Pressable>
-              <Pressable
-                style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, borderWidth: 1, borderColor: colors.primary, backgroundColor: '#EFF6FF' }}
-                onPress={() => {
-                  setServerInput(LATEST_PC_IP);
-                  testServerConnection(LATEST_PC_IP);
-                }}
-              >
-                <Text style={{ fontSize: 11, fontWeight: '700', color: colors.primary }}>
-                  ✨ PC IP (192.168.1.50)
-                </Text>
-              </Pressable>
-              <Pressable
-                style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surfaceSubtle }}
-                onPress={() => {
-                  const autoDetected = resolveDefaultBaseUrl();
-                  setServerInput(autoDetected);
-                  testServerConnection(autoDetected);
-                }}
-              >
-                <Text style={{ fontSize: 11, fontWeight: '600', color: colors.text }}>
-                  Auto-Detect from Metro
-                </Text>
-              </Pressable>
-              <Pressable
-                style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surfaceSubtle }}
-                onPress={() => {
-                  setServerInput('http://10.0.2.2:3000');
-                  testServerConnection('http://10.0.2.2:3000');
-                }}
-              >
-                <Text style={{ fontSize: 11, fontWeight: '600', color: colors.text }}>
-                  Emulator (10.0.2.2)
-                </Text>
-              </Pressable>
-            </View>
-
-            {testResult && (
-              <View
-                style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  gap: 6,
-                  padding: 10,
-                  borderRadius: 8,
-                  marginBottom: 12,
-                  backgroundColor: testResult.ok ? '#ECFDF5' : '#FEF2F2',
-                  borderWidth: 1,
-                  borderColor: testResult.ok ? '#A7F3D0' : '#FECACA',
-                }}
-              >
-                <Ionicons
-                  name={testResult.ok ? 'checkmark-circle' : 'alert-circle'}
-                  size={16}
-                  color={testResult.ok ? '#059669' : '#DC2626'}
-                />
-                <Text style={{ fontSize: 12, fontWeight: '600', color: testResult.ok ? '#059669' : '#DC2626', flex: 1 }}>
-                  {testResult.msg}
-                </Text>
-              </View>
-            )}
-
-            <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
-              <Button
-                label={testingServer ? 'Testing...' : 'Test Connection'}
-                variant="outline"
-                size="md"
-                disabled={testingServer}
-                onPress={() => testServerConnection(serverInput)}
-                style={{ flex: 1 }}
-              />
-              <Button
-                label="Apply & Save"
-                variant="primary"
-                size="md"
-                onPress={() => handleApplyServer(serverInput)}
-                style={{ flex: 1 }}
-              />
-            </View>
-          </View>
-        </View>
-      </Modal>
-
-      {/* Logout Confirm Dialog */}
+      {/* Logout Confirmation Dialog */}
       <ConfirmDialog
         visible={logoutModalVisible}
         title="Sign Out"
-        message="Are you sure you want to sign out of MaterialScan?"
+        message="Are you sure you want to sign out from your account?"
         confirmLabel="Sign Out"
-        isDestructive
+        cancelLabel="Cancel"
+        isDestructive={true}
         onConfirm={handleLogout}
         onCancel={() => setLogoutModalVisible(false)}
       />
@@ -910,35 +560,139 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   content: {
-    paddingHorizontal: 16,
-    paddingTop: 16,
+    padding: 16,
     paddingBottom: 40,
   },
-  userCard: {
+  userHeroCard: {
     alignItems: 'center',
     marginBottom: 16,
+    borderRadius: 20,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.06,
+    shadowRadius: 10,
+    elevation: 2,
   },
-  avatarRow: {
+  avatarContainer: {
+    position: 'relative',
     marginBottom: 14,
   },
+  activeStatusDot: {
+    position: 'absolute',
+    bottom: 2,
+    right: 2,
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: '#10B981',
+    borderWidth: 3,
+  },
   userName: {
-    letterSpacing: -0.3,
+    textAlign: 'center',
     marginBottom: 4,
   },
   userEmail: {
-    marginBottom: 12,
+    textAlign: 'center',
+    marginBottom: 14,
   },
-  badgeRow: {},
+  badgeRow: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+  },
+  roleTagPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 16,
+    borderWidth: 1.5,
+  },
+  roleTagDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    marginRight: 6,
+  },
+  roleTagText: {
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: 0.8,
+  },
   sectionCard: {
     marginBottom: 16,
+    borderRadius: 16,
   },
   sectionHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 14,
+    marginBottom: 12,
+    gap: 8,
   },
   sectionTitle: {
-    marginLeft: 8,
+    fontWeight: '700',
+  },
+  detailBox: {
+    borderRadius: 12,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  detailRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    borderBottomWidth: 1,
+  },
+  detailKeyRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  detailKey: {
+    fontSize: 13,
+    fontWeight: '500',
+  },
+  detailVal: {
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  roleValueBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+  },
+  roleValueText: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  panelSwitcherRow: {
+    flexDirection: 'row',
+    gap: 8,
+    flexWrap: 'wrap',
+    marginTop: 4,
+  },
+  panelChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    borderWidth: 1,
+    gap: 5,
+  },
+  panelChipActiveGate: {
+    backgroundColor: '#ECFDF5',
+  },
+  panelChipActiveSup: {
+    backgroundColor: '#E0F2FE',
+  },
+  panelChipActiveAdmin: {
+    backgroundColor: '#EEF2FF',
+  },
+  panelChipText: {
+    fontSize: 12,
+    fontWeight: '700',
   },
   themeSegment: {
     flexDirection: 'row',
@@ -948,142 +702,87 @@ const styles = StyleSheet.create({
   themeOption: {
     flex: 1,
     flexDirection: 'row',
-    justifyContent: 'center',
     alignItems: 'center',
-    paddingVertical: 10,
+    justifyContent: 'center',
+    paddingVertical: 9,
     borderRadius: 8,
   },
   themeOptionActive: {
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
+    shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.08,
-    shadowRadius: 2,
+    shadowRadius: 4,
     elevation: 2,
   },
-  themeOptionText: {},
+  themeOptionText: {
+    fontWeight: '600',
+  },
   menuItem: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingVertical: 14,
+    paddingHorizontal: 4,
   },
   menuItemLeft: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 12,
   },
   menuItemText: {
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: '500',
-    marginLeft: 12,
   },
-  versionFooter: {
+  logoutMenuItem: {
+    marginTop: 2,
+  },
+  buildFooter: {
     alignItems: 'center',
     marginTop: 8,
-    paddingVertical: 16,
+    marginBottom: 20,
   },
-  versionText: {
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  versionSub: {
+  buildTag: {
     fontSize: 11,
+    fontWeight: '600',
+    letterSpacing: 0.2,
+  },
+  buildSub: {
+    fontSize: 10,
+    fontWeight: '500',
     marginTop: 2,
+    opacity: 0.7,
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.6)',
+    backgroundColor: 'rgba(0,0,0,0.5)',
     justifyContent: 'center',
-    alignItems: 'center',
     padding: 20,
   },
-  modalCard: {
-    width: '100%',
-    maxWidth: 380,
-    padding: 22,
+  modalContent: {
+    borderRadius: 20,
+    padding: 24,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.2,
+    shadowRadius: 16,
+    elevation: 10,
   },
-  modalHeaderRow: {
+  modalHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 6,
-  },
-  modalTitle: {},
-  modalDesc: {
     marginBottom: 18,
-    lineHeight: 18,
   },
-  modalButtonsRow: {
+  modalTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+  },
+  modalForm: {
+    gap: 14,
+  },
+  modalActions: {
     flexDirection: 'row',
+    gap: 12,
     marginTop: 8,
-  },
-  modalCol: {
-    flex: 1,
-  },
-  modalColGap: {
-    marginLeft: 10,
-  },
-  sectionSubtitle: {
-    fontSize: 12,
-    marginTop: 2,
-    marginBottom: 10,
-    lineHeight: 16,
-  },
-  panelSwitcherRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  panelChip: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 5,
-    paddingVertical: 10,
-    borderRadius: 10,
-    borderWidth: 1.5,
-  },
-  panelChipActiveGate: {
-    backgroundColor: '#D1FAE5',
-  },
-  panelChipActiveSup: {
-    backgroundColor: '#E0F2FE',
-  },
-  panelChipActiveAdmin: {
-    backgroundColor: '#EFF4FF',
-  },
-  panelChipText: {
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  detailBox: {
-    borderRadius: 12,
-    borderWidth: 1,
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-    marginTop: 4,
-  },
-  detailRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-  },
-  detailKey: {
-    fontSize: 13,
-    fontWeight: '500',
-  },
-  detailVal: {
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  detailBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  detailBadgeText: {
-    fontSize: 13,
-    fontWeight: '700',
   },
 });
