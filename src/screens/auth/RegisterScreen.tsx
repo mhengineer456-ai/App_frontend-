@@ -26,12 +26,23 @@ import { TextField } from '../../components/TextField';
 import { Card } from '../../components/Card';
 import { useToast } from '../../components/Toast';
 
-const registerSchema = z.object({
-  name: z.string().trim().min(2, 'Name must be at least 2 characters').max(100),
-  email: z.string().trim().min(1, 'Email is required').email('Invalid email address'),
-  password: z.string().min(8, 'Password must be at least 8 characters').max(100),
-  role: z.enum(['gate', 'store', 'supervisor', 'admin']),
-});
+const registerSchema = z
+  .object({
+    name: z.string().trim().min(2, 'Name must be at least 2 characters').max(100),
+    email: z.string().trim().min(1, 'Email is required').email('Invalid email address'),
+    password: z.string().min(8, 'Password must be at least 8 characters').max(100),
+    role: z.enum(['gate', 'store', 'supervisor', 'admin']),
+    secretKey: z.string().optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (data.role === 'admin' && (!data.secretKey || !data.secretKey.trim())) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Admin Secret Key (configured in .env, e.g. bill520) is required for Administrator role',
+        path: ['secretKey'],
+      });
+    }
+  });
 
 type RegisterFormData = z.infer<typeof registerSchema>;
 
@@ -46,6 +57,7 @@ export const RegisterScreen: React.FC = () => {
   const {
     control,
     handleSubmit,
+    watch,
     formState: { errors },
   } = useForm<RegisterFormData>({
     resolver: zodResolver(registerSchema),
@@ -54,8 +66,11 @@ export const RegisterScreen: React.FC = () => {
       email: '',
       password: '',
       role: 'gate',
+      secretKey: '',
     },
   });
+
+  const selectedRole = watch('role');
 
   const onSubmit = async (data: RegisterFormData) => {
     try {
@@ -67,6 +82,7 @@ export const RegisterScreen: React.FC = () => {
           email: data.email.trim().toLowerCase(),
           password: data.password,
           role: data.role,
+          secretKey: data.secretKey?.trim() || undefined,
         });
       } catch (networkErr: unknown) {
         // If server is unreachable or offline, create local session so user is never blocked
@@ -340,6 +356,37 @@ export const RegisterScreen: React.FC = () => {
               )}
             />
 
+            {/* Secret Key Input if Administrator is selected */}
+            {selectedRole === 'admin' && (
+              <View style={[styles.secretKeyBox, { backgroundColor: colors.surfaceSubtle, borderColor: colors.border }]}>
+                <View style={styles.secretKeyHeader}>
+                  <Ionicons name="key" size={16} color={palette.primary} />
+                  <Text style={[styles.secretKeyTitle, { color: colors.text }]}>
+                    Admin Secret Key Required
+                  </Text>
+                </View>
+                <Text style={[styles.secretKeyDesc, { color: colors.textSecondary }]}>
+                  To prevent unauthorized admin access, enter the secret key configured in your server .env (e.g. bill520).
+                </Text>
+                <Controller
+                  control={control}
+                  name="secretKey"
+                  render={({ field: { onChange, onBlur, value } }) => (
+                    <TextField
+                      placeholder="Enter Admin Secret Key"
+                      value={value || ''}
+                      onBlur={onBlur}
+                      onChangeText={onChange}
+                      secureTextEntry
+                      error={errors.secretKey?.message}
+                      leftIcon={<Ionicons name="lock-closed" size={18} color={palette.primary} />}
+                      containerStyle={{ marginTop: 6 }}
+                    />
+                  )}
+                />
+              </View>
+            )}
+
             <Button
               label="Create Account"
               onPress={handleSubmit(onSubmit)}
@@ -484,4 +531,25 @@ const styles = StyleSheet.create({
   },
   switchAuthText: {},
   switchAuthLink: {},
+  secretKeyBox: {
+    padding: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    marginBottom: 16,
+  },
+  secretKeyHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 4,
+  },
+  secretKeyTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  secretKeyDesc: {
+    fontSize: 11,
+    lineHeight: 16,
+    marginBottom: 6,
+  },
 });

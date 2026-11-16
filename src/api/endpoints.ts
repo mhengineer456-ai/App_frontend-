@@ -21,7 +21,7 @@ import {
 } from './types';
 
 export const authApi = {
-  register: async (payload: { name: string; email: string; password: string; role?: UserRole }): Promise<AuthResponse> => {
+  register: async (payload: { name: string; email: string; password: string; role?: UserRole; secretKey?: string }): Promise<AuthResponse> => {
     const res = await apiClient.post<AuthResponse>('/auth/register', payload);
     return res.data;
   },

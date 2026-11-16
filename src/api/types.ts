@@ -392,6 +392,7 @@ export interface CreateUserPayload {
   email: string;
   password?: string;
   role: UserRole;
+  secretKey?: string;
 }
 
 export interface CreateUserResponse {

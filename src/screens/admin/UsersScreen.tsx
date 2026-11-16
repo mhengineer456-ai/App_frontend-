@@ -57,6 +57,7 @@ export const UsersScreen: React.FC = () => {
   const [newEmail, setNewEmail] = useState('');
   const [newRole, setNewRole] = useState<UserRole>('supervisor');
   const [newPassword, setNewPassword] = useState('');
+  const [newSecretKey, setNewSecretKey] = useState('');
 
   // Created Credentials Display Modal State
   const [credentialsModal, setCredentialsModal] = useState<{
@@ -182,11 +183,15 @@ export const UsersScreen: React.FC = () => {
     mutationFn: async () => {
       if (!newName.trim()) throw new Error('Name is required');
       if (!newEmail.trim() || !newEmail.includes('@')) throw new Error('Valid email is required');
+      if (newRole === 'admin' && !newSecretKey.trim()) {
+        throw new Error('Admin secret key (from server .env) is required to create an Admin account');
+      }
       return usersApi.createUser({
         name: newName.trim(),
         email: newEmail.trim().toLowerCase(),
         role: newRole,
         password: newPassword.trim() || undefined,
+        secretKey: newSecretKey.trim() || undefined,
       });
     },
     onSuccess: (res: CreateUserResponse) => {
@@ -195,6 +200,7 @@ export const UsersScreen: React.FC = () => {
       setNewName('');
       setNewEmail('');
       setNewPassword('');
+      setNewSecretKey('');
       setNewRole('supervisor');
 
       // Display the generated credentials to the admin
@@ -214,6 +220,7 @@ export const UsersScreen: React.FC = () => {
     // Generate an initial random memorable password
     const autoPass = `Sup@${Math.floor(1000 + Math.random() * 9000)}`;
     setNewPassword(autoPass);
+    setNewSecretKey('');
     setNewRole('supervisor');
     setIsAddModalVisible(true);
   };
@@ -629,8 +636,22 @@ export const UsersScreen: React.FC = () => {
               onChangeText={setNewPassword}
               secureTextEntry
               leftIcon={<Ionicons name="lock-closed-outline" size={18} color={colors.textSecondary} />}
-              containerStyle={{ marginBottom: 20 }}
+              containerStyle={{ marginBottom: 12 }}
             />
+
+            {/* Admin Secret Key (Required if Admin role is selected) */}
+            {newRole === 'admin' && (
+              <TextField
+                label="Admin Secret Key (Required for Admin)"
+                placeholder="Enter secret key (e.g. bill520)"
+                value={newSecretKey}
+                onChangeText={setNewSecretKey}
+                secureTextEntry
+                helperText="Server .env secret key (e.g. bill520) required to authorize Admin privileges"
+                leftIcon={<Ionicons name="key-outline" size={18} color={colors.primary} />}
+                containerStyle={{ marginBottom: 18 }}
+              />
+            )}
 
             <View style={styles.modalActions}>
               <Button
