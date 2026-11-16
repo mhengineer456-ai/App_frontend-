@@ -4,6 +4,7 @@ import {
   Modal,
   Pressable,
   RefreshControl,
+  ScrollView,
   Share,
   StyleSheet,
   Switch,
@@ -439,8 +440,12 @@ export const UsersScreen: React.FC = () => {
           ) : null}
         </View>
 
-        {/* Role Pills */}
-        <View style={styles.pillsRow}>
+        {/* Role Pills (Horizontal Scrollable) */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.pillsScroll}
+        >
           {[
             { id: 'all', label: `All (${rawUsers.length})` },
             { id: 'supervisor', label: `Supervisors (${supervisorCount})` },
@@ -473,7 +478,7 @@ export const UsersScreen: React.FC = () => {
               </Pressable>
             );
           })}
-        </View>
+        </ScrollView>
       </View>
 
       {/* User List */}
@@ -598,46 +603,66 @@ export const UsersScreen: React.FC = () => {
                   </View>
                 </View>
 
-                {/* Admin Password & Credentials Bar */}
+                {/* Admin Password & Credentials Section (Clean Multi-Tier Box - No Text Overwrite) */}
                 <View style={[styles.credSection, { backgroundColor: colors.surfaceSubtle, borderColor: colors.border }]}>
-                  <View style={styles.credFieldCol}>
-                    <Text style={[styles.credFieldLabel, { color: colors.textSecondary }]}>PASSWORD</Text>
-                    <View style={styles.credPassRow}>
+                  {/* Top Row: Key icon + Label (left) and Eye Toggle Button (right) */}
+                  <View style={styles.credHeaderRow}>
+                    <View style={styles.credHeaderLeft}>
                       <Ionicons name="key-outline" size={13} color={colors.primary} />
-                      <Text style={[styles.credPassText, { color: colors.text }]}>
-                        {visiblePasswords[item.id] ? (item.plainPassword || 'SupervisorPassword123!') : '••••••••'}
-                      </Text>
-                      <Pressable
-                        onPress={() => togglePasswordVisibility(item.id)}
-                        hitSlop={8}
-                        style={styles.eyeBtn}
-                      >
-                        <Ionicons
-                          name={visiblePasswords[item.id] ? 'eye-off-outline' : 'eye-outline'}
-                          size={16}
-                          color={colors.textSecondary}
-                        />
-                      </Pressable>
+                      <Text style={[styles.credFieldLabel, { color: colors.textSecondary }]}>PASSWORD</Text>
                     </View>
+                    <Pressable
+                      onPress={() => togglePasswordVisibility(item.id)}
+                      hitSlop={8}
+                      style={[styles.eyeToggleBadge, { backgroundColor: colors.surface, borderColor: colors.border }]}
+                    >
+                      <Ionicons
+                        name={visiblePasswords[item.id] ? 'eye-off-outline' : 'eye-outline'}
+                        size={13}
+                        color={colors.primary}
+                      />
+                      <Text style={[styles.eyeToggleBadgeText, { color: colors.primary }]}>
+                        {visiblePasswords[item.id] ? 'Hide' : 'Show'}
+                      </Text>
+                    </Pressable>
                   </View>
 
-                  <View style={styles.credActionBtns}>
+                  {/* Middle Row: Dedicated Password Box (Clean Monospace/Bold Display, Never Overlapped) */}
+                  <View style={[styles.credValueBox, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+                    <Text
+                      selectable
+                      numberOfLines={1}
+                      ellipsizeMode="tail"
+                      style={[
+                        styles.credPassText,
+                        {
+                          color: colors.text,
+                          letterSpacing: visiblePasswords[item.id] ? 0.3 : 2,
+                        },
+                      ]}
+                    >
+                      {visiblePasswords[item.id] ? (item.plainPassword || 'SupervisorPassword123!') : '••••••••••••'}
+                    </Text>
+                  </View>
+
+                  {/* Bottom Row: Action Buttons (Equal width, Clean Spacing) */}
+                  <View style={styles.credActionRow}>
                     <Pressable
                       onPress={() => handleShareSingleUserCredentials(item)}
-                      style={[styles.miniActionBtn, { borderColor: colors.border }]}
+                      style={[styles.credActionBtn, { borderColor: colors.border, backgroundColor: colors.surface }]}
                       hitSlop={6}
                     >
-                      <Ionicons name="share-social-outline" size={13} color={colors.primary} />
-                      <Text style={[styles.miniActionText, { color: colors.primary }]}>Share</Text>
+                      <Ionicons name="share-social-outline" size={14} color={colors.primary} />
+                      <Text style={[styles.credActionBtnText, { color: colors.primary }]}>Share Pass</Text>
                     </Pressable>
 
                     <Pressable
                       onPress={() => handleOpenChangePasswordModal(item)}
-                      style={[styles.miniActionBtnHighlight, { backgroundColor: colors.primary }]}
+                      style={[styles.credActionBtnPrimary, { backgroundColor: colors.primary }]}
                       hitSlop={6}
                     >
-                      <Ionicons name="create-outline" size={13} color="#FFFFFF" />
-                      <Text style={styles.miniActionTextWhite}>Change Pass</Text>
+                      <Ionicons name="create-outline" size={14} color="#FFFFFF" />
+                      <Text style={styles.credActionBtnTextWhite}>Change Pass</Text>
                     </Pressable>
                   </View>
                 </View>
@@ -1126,10 +1151,10 @@ const styles = StyleSheet.create({
     fontSize: 13,
     paddingVertical: 0,
   },
-  pillsRow: {
+  pillsScroll: {
     flexDirection: 'row',
     gap: 8,
-    flexWrap: 'wrap',
+    paddingRight: 16,
   },
   filterPill: {
     paddingVertical: 5,
@@ -1166,6 +1191,7 @@ const styles = StyleSheet.create({
   },
   userName: {
     marginRight: 2,
+    flexShrink: 1,
   },
   idBadge: {
     paddingVertical: 1,
@@ -1425,66 +1451,84 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   credSection: {
+    padding: 10,
+    borderRadius: 12,
+    borderWidth: 1,
+    marginTop: 10,
+  },
+  credHeaderRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingVertical: 8,
-    paddingHorizontal: 10,
-    borderRadius: 10,
-    borderWidth: 1,
-    marginTop: 8,
+    marginBottom: 6,
   },
-  credFieldCol: {
-    flex: 1,
+  credHeaderLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
   },
   credFieldLabel: {
-    fontSize: 9,
+    fontSize: 10,
     fontWeight: '700',
-    letterSpacing: 0.5,
+    letterSpacing: 0.6,
   },
-  credPassRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginTop: 2,
-  },
-  credPassText: {
-    fontSize: 12,
-    fontWeight: '700',
-    letterSpacing: 0.5,
-  },
-  eyeBtn: {
-    padding: 2,
-  },
-  credActionBtns: {
-    flexDirection: 'row',
-    gap: 6,
-    alignItems: 'center',
-  },
-  miniActionBtn: {
+  eyeToggleBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    paddingVertical: 5,
+    paddingVertical: 3,
     paddingHorizontal: 8,
-    borderRadius: 7,
+    borderRadius: 6,
     borderWidth: 1,
   },
-  miniActionText: {
+  eyeToggleBadgeText: {
     fontSize: 11,
     fontWeight: '600',
   },
-  miniActionBtnHighlight: {
+  credValueBox: {
+    paddingVertical: 7,
+    paddingHorizontal: 10,
+    borderRadius: 8,
+    borderWidth: 1,
+    justifyContent: 'center',
+  },
+  credPassText: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  credActionRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 8,
+  },
+  credActionBtn: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    paddingVertical: 5,
-    paddingHorizontal: 9,
-    borderRadius: 7,
+    justifyContent: 'center',
+    gap: 5,
+    paddingVertical: 6,
+    paddingHorizontal: 8,
+    borderRadius: 8,
+    borderWidth: 1,
   },
-  miniActionTextWhite: {
+  credActionBtnText: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  credActionBtnPrimary: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    paddingVertical: 6,
+    paddingHorizontal: 8,
+    borderRadius: 8,
+  },
+  credActionBtnTextWhite: {
     color: '#FFFFFF',
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '700',
   },
   userNoticeBox: {
