@@ -95,13 +95,19 @@ export const ComplaintBoxScreen: React.FC = () => {
   return (
     <View style={[styles.container, { backgroundColor: colors.bg, paddingTop: insets.top }]}>
       {/* Header */}
-      <View style={[styles.header, { borderBottomColor: colors.border }]}>
-        <View>
-          <Text style={[styles.headerTitle, { color: colors.text, fontFamily: typography.fontFamily.bold }]}>
+      <View style={[styles.header, { backgroundColor: colors.surface, borderBottomColor: colors.border }]}>
+        <View style={styles.headerInfo}>
+          <Text
+            numberOfLines={1}
+            style={[styles.headerTitle, { color: colors.text, fontFamily: typography.fontFamily.bold }]}
+          >
             Complaint & Query Box
           </Text>
-          <Text style={[styles.headerSubtitle, { color: colors.textSecondary }]}>
-            Track material delays, mismatches & supervisor queries
+          <Text
+            numberOfLines={1}
+            style={[styles.headerSubtitle, { color: colors.textSecondary }]}
+          >
+            Track material delays, mismatches & queries
           </Text>
         </View>
 
@@ -347,12 +353,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 20,
+    paddingHorizontal: 16,
     paddingVertical: 14,
-    borderBottomWidth: 0.5,
+    borderBottomWidth: 1,
+  },
+  headerInfo: {
+    flex: 1,
+    marginRight: 10,
   },
   headerTitle: {
-    fontSize: 20,
+    fontSize: 18,
     letterSpacing: -0.3,
   },
   headerSubtitle: {
@@ -366,6 +376,7 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     paddingHorizontal: 12,
     borderRadius: 8,
+    flexShrink: 0,
   },
   raiseBtnText: {
     color: '#FFFFFF',
@@ -375,7 +386,7 @@ const styles = StyleSheet.create({
   searchRow: {
     flexDirection: 'row',
     gap: 10,
-    paddingHorizontal: 20,
+    paddingHorizontal: 16,
     paddingTop: 12,
   },
   searchBox: {
@@ -400,6 +411,7 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     paddingHorizontal: 12,
     height: 42,
+    flexShrink: 0,
   },
   exportBtnText: {
     fontSize: 12,
@@ -408,7 +420,7 @@ const styles = StyleSheet.create({
   filterRow: {
     flexDirection: 'row',
     gap: 8,
-    paddingHorizontal: 20,
+    paddingHorizontal: 16,
     paddingVertical: 12,
   },
   filterChip: {
@@ -421,7 +433,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
   },
   listContent: {
-    paddingHorizontal: 20,
+    paddingHorizontal: 16,
     paddingBottom: 40,
     gap: 12,
   },
