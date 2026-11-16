@@ -128,6 +128,14 @@ export const RealtimeAlertModal: React.FC = () => {
       setElapsedSeconds(0);
       setIsStopping(false);
 
+      // Confirm DELIVERED state to backend
+      if (notif.eventId || notif.billNumber) {
+        notificationsApi.markAlarmDelivered({
+          eventId: notif.eventId,
+          poNumber: notif.poNumber || notif.billNumber,
+        }).catch(() => {});
+      }
+
       // Start continuous loud siren audio & vibration
       startRepeatingAlertSound();
     });
@@ -161,7 +169,14 @@ export const RealtimeAlertModal: React.FC = () => {
     }
 
     timerRef.current = setInterval(() => {
-      setElapsedSeconds((prev) => prev + 1);
+      setElapsedSeconds((prev) => {
+        if (prev >= 60) {
+          console.log('[AlarmScreen] ⏰ Auto-stopping ringing after 60 seconds.');
+          handleStopAlarm();
+          return 60;
+        }
+        return prev + 1;
+      });
     }, 1000);
 
     return () => {
@@ -463,7 +478,7 @@ export const RealtimeAlertModal: React.FC = () => {
             >
               <Ionicons name="stop-circle" size={22} color="#FFFFFF" />
               <Text style={styles.stopAlarmText}>
-                {isStopping ? 'STOPPING...' : 'STOP ALARM'}
+                {isStopping ? 'STOPPING...' : 'STOP'}
               </Text>
             </TouchableOpacity>
           </View>

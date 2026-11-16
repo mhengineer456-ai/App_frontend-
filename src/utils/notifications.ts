@@ -22,7 +22,7 @@ Notifications.setNotificationHandler({
  * wakes the lock screen, vibrates, and rings the alarm sound.
  */
 export async function setupAndroidNotificationChannel(): Promise<void> {
-  // 1. Setup Interactive Notification Actions (OPEN PO & STOP ALARM)
+  // 1. Setup Interactive Notification Actions (OPEN PO & STOP)
   try {
     await Notifications.setNotificationCategoryAsync('po_alarm_category', [
       {
@@ -34,7 +34,7 @@ export async function setupAndroidNotificationChannel(): Promise<void> {
       },
       {
         identifier: 'STOP_ALARM',
-        buttonTitle: 'STOP ALARM',
+        buttonTitle: 'STOP',
         options: {
           opensAppToForeground: false,
           isDestructive: true,
@@ -169,12 +169,30 @@ export async function getPushToken(): Promise<string | null> {
 }
 
 /**
- * Initializes notification channels and handles notification taps & interactive actions
- * (OPEN PO, STOP ALARM) from lock screen, heads-up banner, or system tray.
+ * Initializes notification channels, delivery confirmation, 60s auto-expiry,
+ * and handles notification taps & interactive actions (OPEN PO, STOP).
  */
 export function initOneSignal(onNotificationClick?: (lotNumber?: string) => void): void {
   setupAndroidNotificationChannel().catch(() => {});
 
+  // 1. Confirm DELIVERED state to backend when notification is received on device
+  Notifications.addNotificationReceivedListener((notification) => {
+    const data = notification.request.content.data as any;
+    const eventId = data?.eventId;
+    const targetPo = data?.poNumber || data?.lotNumber;
+
+    if (eventId || targetPo) {
+      notificationsApi.markAlarmDelivered({ eventId, poNumber: targetPo }).catch(() => {});
+    }
+
+    // 60-Second Auto-Expiry: automatically dismiss notification after 60s
+    const notifId = notification.request.identifier;
+    setTimeout(() => {
+      Notifications.dismissNotificationAsync(notifId).catch(() => {});
+    }, 60000);
+  });
+
+  // 2. Handle Action Buttons (STOP, OPEN PO) & Notification Taps
   Notifications.addNotificationResponseReceivedListener((response) => {
     const actionId = response.actionIdentifier;
     const notifData = response.notification.request.content.data as {
@@ -187,23 +205,19 @@ export function initOneSignal(onNotificationClick?: (lotNumber?: string) => void
     const targetPo = notifData?.poNumber || notifData?.lotNumber;
     const eventId = notifData?.eventId;
 
-    // 1. Handle STOP ALARM button click directly from lock screen / notification banner
-    if (actionId === 'STOP_ALARM') {
-      console.log('[NotificationAction] 🛑 User tapped STOP ALARM on notification banner');
-      // Immediately stop alarm sound & vibration
+    // A. STOP Button: Immediately stop ringing & vibration without opening the app
+    if (actionId === 'STOP_ALARM' || actionId === 'STOP') {
+      console.log('[NotificationAction] 🛑 User tapped STOP on notification banner');
       stopRepeatingAlertSound();
-      // Dismiss active notification from status bar
       Notifications.dismissNotificationAsync(response.notification.request.identifier).catch(() => {});
-      // Inform backend that alarm was stopped
       if (eventId || targetPo) {
         notificationsApi.stopAlarm({ eventId, poNumber: targetPo }).catch(() => {});
       }
       return;
     }
 
-    // 2. Handle OPEN PO button click or general notification tap
-    console.log('[NotificationAction] 📂 User tapped OPEN PO or notification banner:', targetPo);
-    // Silence alarm
+    // B. OPEN PO Button or Banner Tap: Stop ringing & open exact PO detail screen
+    console.log('[NotificationAction] 📂 User tapped OPEN PO:', targetPo);
     stopRepeatingAlertSound();
     Notifications.dismissNotificationAsync(response.notification.request.identifier).catch(() => {});
     if (eventId || targetPo) {

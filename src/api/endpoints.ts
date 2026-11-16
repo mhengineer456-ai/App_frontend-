@@ -265,6 +265,16 @@ export const notificationsApi = {
     return res.data;
   },
 
+  markAlarmDelivered: async (payload: { eventId?: string; poNumber?: string }): Promise<{ ok: boolean; status: string }> => {
+    const res = await apiClient.post<{ ok: boolean; status: string }>('/notifications/alarm/delivered', payload);
+    return res.data;
+  },
+
+  getPendingAlarms: async (): Promise<{ ok: boolean; items: any[] }> => {
+    const res = await apiClient.get<{ ok: boolean; items: any[] }>('/notifications/alarm/pending');
+    return res.data;
+  },
+
   testAlarm: async (): Promise<{ ok: boolean; eventId: string; testPoNumber: string }> => {
     const res = await apiClient.post<{ ok: boolean; eventId: string; testPoNumber: string }>('/notifications/alarm/test');
     return res.data;

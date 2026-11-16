@@ -216,6 +216,38 @@ class SocketService {
         }
       })
       .catch(() => {});
+
+    // Sync pending unexpired PO Alarms (if recipient was offline when PO arrived)
+    notificationsApi
+      .getPendingAlarms()
+      .then((res) => {
+        if (res.items?.length) {
+          res.items.forEach((item: any) => {
+            this.markDelivered(item.eventId, item.poNumber);
+            this.notificationListeners.forEach((listener) =>
+              listener({
+                eventId: item.eventId,
+                eventType: 'PO_ALARM',
+                billNumber: item.poNumber,
+                poNumber: item.poNumber,
+                supplierName: item.supplierName || 'Supplier',
+                materialDetails: item.amount ? `Amount: ${item.amount}` : 'PO Materials',
+                amount: item.amount,
+                receivedTime: item.receivedAt,
+                scannerName: 'PO System',
+                scanTime: item.receivedAt,
+                source: 'PO Generator',
+                title: '🚨 NEW PURCHASE ORDER RECEIVED!',
+                message: `PO Number: ${item.poNumber}\nSupplier: ${item.supplierName}\nAmount: ${item.amount}`,
+                status: 'pending',
+                timestamp: item.receivedAt,
+                isEmergencyAlarm: true,
+              })
+            );
+          });
+        }
+      })
+      .catch(() => {});
   }
 
   public onNotification(listener: NotificationListener): () => void {
