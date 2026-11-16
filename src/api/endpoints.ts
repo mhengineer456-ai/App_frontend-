@@ -6,6 +6,8 @@ import {
   ComponentLotsResponse,
   CreateScanPayload,
   CreateScanResponse,
+  CreateUserPayload,
+  CreateUserResponse,
   DashboardSummaryResponse,
   MaterialDetailResponse,
   MaterialLookupResponse,
@@ -139,6 +141,11 @@ export const dashboardApi = {
 export const usersApi = {
   getUsers: async (): Promise<UsersResponse> => {
     const res = await apiClient.get<UsersResponse>('/users');
+    return res.data;
+  },
+
+  createUser: async (payload: CreateUserPayload): Promise<CreateUserResponse> => {
+    const res = await apiClient.post<CreateUserResponse>('/users', payload);
     return res.data;
   },
 

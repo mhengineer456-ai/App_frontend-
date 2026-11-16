@@ -387,6 +387,19 @@ export interface UsersResponse {
   items: User[];
 }
 
+export interface CreateUserPayload {
+  name: string;
+  email: string;
+  password?: string;
+  role: UserRole;
+}
+
+export interface CreateUserResponse {
+  ok: boolean;
+  user: User & { tempPassword?: string };
+  message?: string;
+}
+
 export interface NotificationItem {
   id: number;
   title: string;
