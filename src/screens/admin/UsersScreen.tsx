@@ -247,7 +247,15 @@ export const UsersScreen: React.FC = () => {
       showToast({ message: `${res.user.role.toUpperCase()} added successfully!`, type: 'success' });
     },
     onError: (err) => {
-      showToast({ message: getErrorMessage(err, 'Failed to add user'), type: 'error' });
+      const msg = getErrorMessage(err, 'Failed to add user');
+      if (msg.toLowerCase().includes('route not found') || msg.toLowerCase().includes('404')) {
+        showToast({
+          message: 'Render server is updating. Please push backend commits or wait for build to complete.',
+          type: 'error',
+        });
+      } else {
+        showToast({ message: msg, type: 'error' });
+      }
     },
   });
 
@@ -451,6 +459,7 @@ export const UsersScreen: React.FC = () => {
             { id: 'supervisor', label: `Supervisors (${supervisorCount})` },
             { id: 'gate', label: 'Gate' },
             { id: 'store', label: 'Store' },
+            { id: 'user', label: 'User' },
             { id: 'admin', label: 'Admin' },
           ].map((pill) => {
             const isSelected = selectedRoleFilter === pill.id;
@@ -752,6 +761,7 @@ export const UsersScreen: React.FC = () => {
                 { role: 'supervisor' as UserRole, label: 'Supervisor (Recommended)', icon: 'briefcase' },
                 { role: 'gate' as UserRole, label: 'Gate Security', icon: 'shield-checkmark' },
                 { role: 'store' as UserRole, label: 'Store Staff', icon: 'cube' },
+                { role: 'user' as UserRole, label: 'User (Operator)', icon: 'person' },
                 { role: 'admin' as UserRole, label: 'Admin', icon: 'key' },
               ].map((item) => {
                 const isSelected = newRole === item.role;
