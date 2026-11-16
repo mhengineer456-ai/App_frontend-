@@ -58,4 +58,5 @@ export type RootStackParamList = {
   ConfirmScan: { lotNumber: string };
   LotDetail: { lotNumber: string };
   WorkflowTracker?: { poOrRgp?: string };
+  NotificationSettings: undefined;
 };

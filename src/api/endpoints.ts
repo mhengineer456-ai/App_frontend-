@@ -13,6 +13,7 @@ import {
   NotificationsResponse,
   ScanStatus,
   User,
+  UserNotificationSettings,
   UserRole,
   UsersResponse,
 } from './types';
@@ -241,6 +242,31 @@ export const notificationsApi = {
     materialName?: string;
   }): Promise<{ ok: boolean; eventId: string; message: string }> => {
     const res = await apiClient.post<{ ok: boolean; eventId: string; message: string }>('/notifications/notify-supervisor', payload);
+    return res.data;
+  },
+
+  getSettings: async (): Promise<{ ok: boolean; settings: UserNotificationSettings }> => {
+    const res = await apiClient.get<{ ok: boolean; settings: UserNotificationSettings }>('/notifications/settings');
+    return res.data;
+  },
+
+  updateSettings: async (settings: Partial<UserNotificationSettings>): Promise<{ ok: boolean; settings: UserNotificationSettings }> => {
+    const res = await apiClient.put<{ ok: boolean; settings: UserNotificationSettings }>('/notifications/settings', settings);
+    return res.data;
+  },
+
+  stopAlarm: async (payload: { eventId?: string; poNumber?: string }): Promise<{ ok: boolean; stopped: boolean }> => {
+    const res = await apiClient.post<{ ok: boolean; stopped: boolean }>('/notifications/alarm/stop', payload);
+    return res.data;
+  },
+
+  openAlarm: async (payload: { eventId?: string; poNumber?: string }): Promise<{ ok: boolean }> => {
+    const res = await apiClient.post<{ ok: boolean }>('/notifications/alarm/open', payload);
+    return res.data;
+  },
+
+  testAlarm: async (): Promise<{ ok: boolean; eventId: string; testPoNumber: string }> => {
+    const res = await apiClient.post<{ ok: boolean; eventId: string; testPoNumber: string }>('/notifications/alarm/test');
     return res.data;
   },
 };

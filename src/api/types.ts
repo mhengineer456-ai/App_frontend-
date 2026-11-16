@@ -408,24 +408,39 @@ export interface ApiErrorPayload {
   };
 }
 
+export interface UserNotificationSettings {
+  userId?: number;
+  poAlertsEnabled: boolean;
+  alarmSoundEnabled: boolean;
+  alarmTone: 'alarm_siren' | 'industrial_beep' | 'chime_loud' | 'radar_alert' | string;
+  alarmDurationSec: number;
+  repeatAlarm: boolean;
+  repeatIntervalSec: number;
+}
+
 export type DeliveryReceiptStatus = 'pending' | 'delivered' | 'acknowledged';
 
 export interface RealtimeScanNotification {
   eventId: string;
-  eventType: 'MATERIAL_RECEIVED_AT_GATE' | 'STORE_SCANNED' | 'SUPERVISOR_CLOSED' | 'SUPERVISOR_PARTIAL' | string;
+  eventType: 'MATERIAL_RECEIVED_AT_GATE' | 'STORE_SCANNED' | 'SUPERVISOR_CLOSED' | 'SUPERVISOR_PARTIAL' | 'PO_ALARM' | string;
   billNumber: string;
+  poNumber?: string;
   supplierName: string;
+  vendorName?: string;
+  amount?: string;
+  receivedTime?: string;
   materialDetails: string;
   scannerName: string;
   scanTime: string;
   billId?: number | string;
-  source: 'Gate' | 'Store' | 'Supervisor' | string;
+  source: 'Gate' | 'Store' | 'Supervisor' | 'PO Generator' | string;
   title: string;
   message: string;
-  status: DeliveryReceiptStatus;
+  status: DeliveryReceiptStatus | 'active' | 'stopped' | 'opened';
   timestamp: string;
   gateOfficerName?: string;
   isMissed?: boolean;
+  isEmergencyAlarm?: boolean;
 }
 
 export interface NotificationStatusChange {

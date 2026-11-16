@@ -487,6 +487,19 @@ export const AlertsScreen: React.FC = () => {
         </Text>
 
         <View style={styles.topRightActions}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Notification Settings"
+            onPress={() => navigation.navigate('NotificationSettings')}
+            hitSlop={8}
+            style={styles.actionBtn}
+          >
+            <Ionicons name="settings-outline" size={14} color={colors.primary} />
+            <Text style={[styles.actionBtnText, { color: colors.primary }]}>
+              Settings
+            </Text>
+          </Pressable>
+
           {!!data?.unread && (
             <Pressable
               accessibilityRole="button"

@@ -11,6 +11,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
+import { useNavigation } from '@react-navigation/native';
 import { authApi } from '../../api/endpoints';
 import { getErrorMessage } from '../../api/client';
 import { useAuthStore } from '../../store/authStore';
@@ -41,6 +42,7 @@ export const ProfileScreen: React.FC = () => {
   const themeMode = useThemeStore((s) => s.mode);
   const setThemeMode = useThemeStore((s) => s.setMode);
   const { showToast } = useToast();
+  const navigation = useNavigation<any>();
   const isAdmin = user?.baseRole === 'admin' || user?.role === 'admin';
 
   const [logoutModalVisible, setLogoutModalVisible] = useState(false);
@@ -348,7 +350,30 @@ export const ProfileScreen: React.FC = () => {
         </Card>
       )}
 
-      {/* 4. Appearance / Theme Card */}
+      {/* 4. Smart PO Alert & Alarm Settings */}
+      <Card padding={16} style={styles.sectionCard}>
+        <Pressable
+          style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}
+          onPress={() => navigation.navigate('NotificationSettings')}
+        >
+          <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
+            <View style={{ width: 40, height: 40, borderRadius: 10, backgroundColor: 'rgba(37, 99, 235, 0.12)', justifyContent: 'center', alignItems: 'center' }}>
+              <Ionicons name="notifications" size={20} color="#2563EB" />
+            </View>
+            <View style={{ flex: 1, marginLeft: 12 }}>
+              <Text style={[styles.sectionTitle, { color: colors.text, fontSize: typography.fontSize.base }]}>
+                PO Alert & Alarm Settings
+              </Text>
+              <Text style={{ fontSize: 12, color: colors.textSecondary, marginTop: 2 }}>
+                Configure siren sound, duration & test alerts
+              </Text>
+            </View>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} />
+        </Pressable>
+      </Card>
+
+      {/* 5. Appearance / Theme Card */}
       <Card padding={16} style={styles.sectionCard}>
         <View style={styles.sectionHeaderRow}>
           <Ionicons name="color-palette-outline" size={20} color={colors.primary} />

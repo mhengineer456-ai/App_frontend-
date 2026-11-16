@@ -15,6 +15,7 @@ import { ScannerScreen } from '../screens/scanner/ScannerScreen';
 import { ConfirmScanSheet } from '../screens/scanner/ConfirmScanSheet';
 import { LotDetailScreen } from '../screens/admin/LotDetailScreen';
 import { WorkflowTrackerScreen } from '../screens/workflow/WorkflowTrackerScreen';
+import { NotificationSettingsScreen } from '../screens/notifications/NotificationSettingsScreen';
 import { useAppTheme } from '../theme';
 
 const RootStack = createNativeStackNavigator<RootStackParamList>();
@@ -117,6 +118,15 @@ export const RootNavigator: React.FC = () => {
           <RootStack.Screen
             name="WorkflowTracker"
             component={WorkflowTrackerScreen}
+            options={{
+              headerShown: false,
+              animation: 'slide_from_right',
+            }}
+          />
+
+          <RootStack.Screen
+            name="NotificationSettings"
+            component={NotificationSettingsScreen}
             options={{
               headerShown: false,
               animation: 'slide_from_right',

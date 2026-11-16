@@ -11,13 +11,19 @@ import {
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
+import { useNavigation } from '@react-navigation/native';
+import { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { RootStackParamList } from '../navigation/types';
 import { RealtimeScanNotification } from '../api/types';
 import { socketService } from '../services/socketService';
+import { notificationsApi } from '../api/endpoints';
 import { startRepeatingAlertSound, stopRepeatingAlertSound } from '../utils/alertAudio';
 import { useAuthStore } from '../store/authStore';
 
 export const RealtimeAlertModal: React.FC = () => {
   const user = useAuthStore((s) => s.user);
+  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+
   const [activeNotification, setActiveNotification] = useState<RealtimeScanNotification | null>(null);
   const [elapsedSeconds, setElapsedSeconds] = useState<number>(0);
   const [isStopping, setIsStopping] = useState<boolean>(false);
@@ -84,37 +90,30 @@ export const RealtimeAlertModal: React.FC = () => {
     };
   }, [activeNotification, bellRotation, pulseRing1, pulseRing2, glowAnim]);
 
-  // Connect socket and listen for real-time notifications
+  // Connect socket and listen for real-time notifications & remote alarm stops
   useEffect(() => {
     if (!user) return;
 
     socketService.connect();
 
-    const unsubscribe = socketService.onNotification((notif) => {
-      // Normal notifications (e.g. new PO generated) do NOT trigger the emergency alarm siren
-      if (notif.eventType === 'PO_GENERATED' || (notif as any).isEmergencyAlarm === false) {
+    // 1. Listen for new incoming alert notifications
+    const unsubscribeNotif = socketService.onNotification((notif) => {
+      // Normal silent notifications do NOT trigger the emergency alarm siren
+      if (notif.eventType === 'PO_GENERATED' && (notif as any).isEmergencyAlarm !== true) {
+        return;
+      }
+      if ((notif as any).isEmergencyAlarm === false) {
         return;
       }
 
-      // The user who personally performed this scan must NEVER get the alarm on their own phone!
+      // Scanner's own phone is muted for their own action
       const isMeTheScanner =
         Boolean((notif as any).scannerId && Number((notif as any).scannerId) === Number(user.id)) ||
         Boolean(notif.scannerName && user.name && notif.scannerName.trim().toLowerCase() === user.name.trim().toLowerCase());
 
-      if (isMeTheScanner) {
+      if (isMeTheScanner && notif.eventType !== 'PO_ALARM') {
         console.log(`[AlarmScreen] ⏭️ Skipping alarm siren on scanner's own phone (${user.name})`);
         return;
-      }
-
-      const myRole = user.role;
-      const myBaseRole = (user as any).baseRole || myRole;
-
-      // Every panel (gate, store, supervisor, admin) receives scan alarms
-      const isTarget = true;
-      if (!isTarget) return;
-
-      if ((notif as any).isReminder || (notif as any).isResend) {
-        handledEventIdsRef.current.delete(notif.billNumber);
       }
 
       const eventKey = notif.eventId ? notif.eventId : `${notif.billNumber}-${Date.now()}`;
@@ -122,19 +121,32 @@ export const RealtimeAlertModal: React.FC = () => {
         return; // Already acknowledged/handled
       }
 
-      console.log('[AlarmScreen] 🚨 ACTIVATING CONTINUOUS ALARM for:', eventKey);
+      console.log('[AlarmScreen] 🚨 ACTIVATING SMART ALARM for:', eventKey, notif.eventType);
       handledEventIdsRef.current.add(eventKey);
 
       setActiveNotification(notif);
       setElapsedSeconds(0);
       setIsStopping(false);
 
-      // Start continuous siren audio & vibration!
+      // Start continuous loud siren audio & vibration
       startRepeatingAlertSound();
     });
 
+    // 2. Listen for remote stop signal (when another device or action stops alarm)
+    const unsubscribeStop = socketService.onAlarmStopped((data) => {
+      console.log('[AlarmScreen] 🛑 Remote alarm stop event received:', data);
+      stopRepeatingAlertSound();
+      if (timerRef.current) {
+        clearInterval(timerRef.current);
+        timerRef.current = null;
+      }
+      setIsStopping(false);
+      setActiveNotification(null);
+    });
+
     return () => {
-      unsubscribe();
+      unsubscribeNotif();
+      unsubscribeStop();
     };
   }, [user]);
 
@@ -160,7 +172,7 @@ export const RealtimeAlertModal: React.FC = () => {
     };
   }, [activeNotification]);
 
-  // Handle User Clicking the Big STOP ALARM Button
+  // Handle User Clicking STOP ALARM Button
   const handleStopAlarm = async () => {
     if (!activeNotification) return;
 
@@ -175,7 +187,15 @@ export const RealtimeAlertModal: React.FC = () => {
       timerRef.current = null;
     }
 
-    // 2. Send acknowledgment to backend (activates DOUBLE BLUE TICK ✓✓ on sender panel)
+    const eventId = activeNotification.eventId;
+    const targetPo = activeNotification.poNumber || activeNotification.billNumber;
+
+    // 2. Save alarm-stopped state in backend (stops alarm for all devices, DOES NOT delete or alter PO)
+    try {
+      await notificationsApi.stopAlarm({ eventId, poNumber: targetPo });
+    } catch {}
+
+    // 3. Send acknowledgment to backend
     await socketService.acknowledge(
       activeNotification.eventId,
       activeNotification.billNumber,
@@ -186,12 +206,53 @@ export const RealtimeAlertModal: React.FC = () => {
     setActiveNotification(null);
   };
 
+  // Handle User Clicking OPEN PO Button
+  const handleOpenPo = async () => {
+    if (!activeNotification) return;
+
+    const targetPo = activeNotification.poNumber || activeNotification.billNumber;
+    const eventId = activeNotification.eventId;
+
+    console.log('[AlarmScreen] 📂 User clicked OPEN PO:', targetPo);
+
+    // 1. Immediately silence alarm
+    stopRepeatingAlertSound();
+
+    if (timerRef.current) {
+      clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+
+    // 2. Record opened state in backend
+    try {
+      await notificationsApi.openAlarm({ eventId, poNumber: targetPo });
+    } catch {}
+
+    setActiveNotification(null);
+
+    // 3. Navigate directly to PO Details / Workflow Tracker
+    if (targetPo && navigation) {
+      try {
+        navigation.navigate('WorkflowTracker', { poOrRgp: targetPo });
+      } catch {
+        // Fallback to LotDetail if WorkflowTracker isn't in current stack
+        navigation.navigate('LotDetail', { lotNumber: targetPo });
+      }
+    }
+  };
+
   if (!activeNotification) {
     return null;
   }
 
+  const isPoAlarm = activeNotification.eventType === 'PO_ALARM';
   const isGateSource = activeNotification.source === 'Gate' || activeNotification.eventType === 'MATERIAL_RECEIVED_AT_GATE';
   const isStoreSource = activeNotification.source === 'Store' || activeNotification.eventType === 'STORE_SCANNED';
+
+  const displayPoNumber = activeNotification.poNumber || activeNotification.billNumber || 'PO-1025';
+  const displaySupplier = activeNotification.supplierName || activeNotification.vendorName || 'ABC Traders';
+  const displayAmount = activeNotification.amount || '₹25,000';
+  const displayTime = activeNotification.receivedTime || new Date(activeNotification.timestamp).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true });
 
   // Bell swing interpolation (-16deg to +16deg)
   const bellSpin = bellRotation.interpolate({
@@ -238,7 +299,7 @@ export const RealtimeAlertModal: React.FC = () => {
             styles.ambientGlow,
             {
               opacity: glowAnim,
-              backgroundColor: isGateSource ? '#DC2626' : '#2563EB',
+              backgroundColor: isPoAlarm ? '#EF4444' : isGateSource ? '#DC2626' : '#2563EB',
             },
           ]}
         />
@@ -258,23 +319,21 @@ export const RealtimeAlertModal: React.FC = () => {
         <ScrollView contentContainerStyle={styles.scrollContent} bounces={false}>
           {/* Animated Ringing Bell with Concentric Expanding Pulse Rings */}
           <View style={styles.bellVisualContainer}>
-            {/* Wave Ring 1 */}
             <Animated.View
               style={[
                 styles.pulseRing,
                 {
-                  borderColor: isGateSource ? '#EF4444' : '#3B82F6',
+                  borderColor: isPoAlarm ? '#EF4444' : isGateSource ? '#EF4444' : '#3B82F6',
                   transform: [{ scale: ringScale1 }],
                   opacity: ringOpacity1,
                 },
               ]}
             />
-            {/* Wave Ring 2 */}
             <Animated.View
               style={[
                 styles.pulseRing,
                 {
-                  borderColor: isGateSource ? '#F87171' : '#60A5FA',
+                  borderColor: isPoAlarm ? '#F87171' : isGateSource ? '#F87171' : '#60A5FA',
                   transform: [{ scale: ringScale2 }],
                   opacity: ringOpacity2,
                 },
@@ -285,7 +344,7 @@ export const RealtimeAlertModal: React.FC = () => {
             <View
               style={[
                 styles.bellHub,
-                { backgroundColor: isGateSource ? '#DC2626' : '#2563EB' },
+                { backgroundColor: isPoAlarm ? '#DC2626' : isGateSource ? '#DC2626' : '#2563EB' },
               ]}
             >
               <Animated.View style={{ transform: [{ rotate: bellSpin }] }}>
@@ -299,81 +358,82 @@ export const RealtimeAlertModal: React.FC = () => {
             style={[
               styles.alarmTypeBanner,
               {
-                backgroundColor: isGateSource ? 'rgba(239, 68, 68, 0.15)' : 'rgba(59, 130, 246, 0.15)',
-                borderColor: isGateSource ? '#EF4444' : '#3B82F6',
+                backgroundColor: isPoAlarm || isGateSource ? 'rgba(239, 68, 68, 0.15)' : 'rgba(59, 130, 246, 0.15)',
+                borderColor: isPoAlarm || isGateSource ? '#EF4444' : '#3B82F6',
               },
             ]}
           >
             <Ionicons
-              name={isGateSource ? 'shield-outline' : 'cube-outline'}
+              name={isPoAlarm ? 'document-text' : isGateSource ? 'shield-outline' : 'cube-outline'}
               size={18}
-              color={isGateSource ? '#F87171' : '#60A5FA'}
+              color={isPoAlarm || isGateSource ? '#F87171' : '#60A5FA'}
             />
             <Text
               style={[
                 styles.alarmTypeText,
-                { color: isGateSource ? '#FCA5A5' : '#93C5FD' },
+                { color: isPoAlarm || isGateSource ? '#FCA5A5' : '#93C5FD' },
               ]}
             >
-              {isGateSource
+              {isPoAlarm
+                ? '🚨 NEW PURCHASE ORDER ALERT'
+                : isGateSource
                 ? '🚨 GATE MATERIAL ARRIVAL ALARM'
                 : isStoreSource
                 ? '📦 STORE INWARD ALARM'
-                : activeNotification.source === 'Supervisor'
-                ? '✅ SUPERVISOR VERIFICATION ALARM'
                 : '🚨 MATERIAL SCAN ALARM'}
             </Text>
           </View>
 
-          {/* Main Bill Card */}
+          {/* Main PO Hero Card (Uber/Rapido Style) */}
           <View style={styles.billHeroCard}>
-            <Text style={styles.billHeroLabel}>BILL NUMBER</Text>
-            <Text style={styles.billHeroNumber}>{activeNotification.billNumber}</Text>
+            <Text style={styles.billHeroLabel}>
+              {isPoAlarm ? 'NEW PURCHASE ORDER RECEIVED!' : 'BILL NUMBER'}
+            </Text>
+            <Text style={styles.billHeroNumber}>{displayPoNumber}</Text>
 
             <View style={styles.divider} />
 
-            <Text style={styles.messageHeading}>"{activeNotification.message}"</Text>
-
-            {/* Specification Grid */}
+            {/* Structured Specifications */}
             <View style={styles.specGrid}>
               <View style={styles.specItem}>
-                <Text style={styles.specLabel}>SUPPLIER</Text>
-                <Text style={styles.specValue} numberOfLines={1}>
-                  {activeNotification.supplierName || 'Factory Vendor'}
+                <Text style={styles.specLabel}>PO NUMBER</Text>
+                <Text style={[styles.specValue, { color: '#60A5FA', fontWeight: '800' }]} numberOfLines={1}>
+                  {displayPoNumber}
                 </Text>
               </View>
 
               <View style={styles.specItem}>
-                <Text style={styles.specLabel}>
-                  {isGateSource
-                    ? 'GATE RECEIVED BY'
-                    : isStoreSource
-                    ? 'STORE RECEIVED BY'
-                    : activeNotification.source === 'Supervisor'
-                    ? 'SUPERVISOR VERIFIED BY'
-                    : 'RECEIVED BY'}
-                </Text>
-                <Text style={[styles.specValue, { color: '#FDE047', fontWeight: '800' }]} numberOfLines={1}>
-                  {activeNotification.scannerName || (isGateSource ? 'Gate Security Officer' : 'Authorized Officer')}
+                <Text style={styles.specLabel}>SUPPLIER / CUSTOMER</Text>
+                <Text style={styles.specValue} numberOfLines={1}>
+                  {displaySupplier}
                 </Text>
               </View>
             </View>
 
             <View style={styles.specGrid}>
               <View style={styles.specItem}>
-                <Text style={styles.specLabel}>MATERIAL</Text>
-                <Text style={styles.specValue} numberOfLines={1}>
-                  {activeNotification.materialDetails || 'Fabric Lot'}
+                <Text style={styles.specLabel}>PO AMOUNT</Text>
+                <Text style={[styles.specValue, { color: '#34D399', fontWeight: '900', fontSize: 16 }]} numberOfLines={1}>
+                  {displayAmount}
                 </Text>
               </View>
 
               <View style={styles.specItem}>
-                <Text style={styles.specLabel}>SOURCE PANEL</Text>
-                <Text style={styles.specValue}>
-                  {activeNotification.source.toUpperCase()} PANEL
+                <Text style={styles.specLabel}>RECEIVED TIME</Text>
+                <Text style={styles.specValue} numberOfLines={1}>
+                  {displayTime}
                 </Text>
               </View>
             </View>
+
+            {activeNotification.materialDetails ? (
+              <View style={[styles.specItem, { width: '100%', marginTop: 2 }]}>
+                <Text style={styles.specLabel}>MATERIALS SUMMARY</Text>
+                <Text style={[styles.specValue, { fontSize: 12, color: '#E2E8F0' }]} numberOfLines={2}>
+                  {activeNotification.materialDetails}
+                </Text>
+              </View>
+            ) : null}
 
             {activeNotification.eventId ? (
               <Text style={styles.eventIdText}>Event: {activeNotification.eventId}</Text>
@@ -381,22 +441,35 @@ export const RealtimeAlertModal: React.FC = () => {
           </View>
         </ScrollView>
 
-        {/* Big Prominent STOP ALARM Button at Bottom */}
+        {/* Action Buttons: [OPEN PO] and [STOP ALARM] */}
         <View style={styles.stopActionContainer}>
-          <TouchableOpacity
-            style={styles.stopAlarmButton}
-            activeOpacity={0.85}
-            onPress={handleStopAlarm}
-            disabled={isStopping}
-          >
-            <Ionicons name="stop-circle" size={32} color="#FFFFFF" />
-            <Text style={styles.stopAlarmText}>
-              {isStopping ? 'STOPPING...' : 'STOP ALARM'}
-            </Text>
-          </TouchableOpacity>
+          <View style={styles.actionButtonsRow}>
+            {/* OPEN PO Button */}
+            <TouchableOpacity
+              style={styles.openPoButton}
+              activeOpacity={0.85}
+              onPress={handleOpenPo}
+            >
+              <Ionicons name="folder-open-outline" size={22} color="#FFFFFF" />
+              <Text style={styles.openPoText}>OPEN PO</Text>
+            </TouchableOpacity>
+
+            {/* STOP ALARM Button */}
+            <TouchableOpacity
+              style={styles.stopAlarmButtonHalf}
+              activeOpacity={0.85}
+              onPress={handleStopAlarm}
+              disabled={isStopping}
+            >
+              <Ionicons name="stop-circle" size={22} color="#FFFFFF" />
+              <Text style={styles.stopAlarmText}>
+                {isStopping ? 'STOPPING...' : 'STOP ALARM'}
+              </Text>
+            </TouchableOpacity>
+          </View>
 
           <Text style={styles.stopHelperText}>
-            Clicking STOP immediately silences the alarm & saves acknowledgement
+            Clicking STOP ALARM silences audio immediately. The PO remains safe and intact.
           </Text>
         </View>
       </View>
@@ -471,7 +544,7 @@ const styles = StyleSheet.create({
     height: 130,
     alignItems: 'center',
     justifyContent: 'center',
-    marginVertical: 14,
+    marginVertical: 10,
   },
   pulseRing: {
     position: 'absolute',
@@ -500,7 +573,7 @@ const styles = StyleSheet.create({
     borderRadius: 24,
     borderWidth: 1,
     gap: 8,
-    marginBottom: 16,
+    marginBottom: 14,
   },
   alarmTypeText: {
     fontSize: 12,
@@ -511,19 +584,20 @@ const styles = StyleSheet.create({
     width: '100%',
     backgroundColor: '#1C2541',
     borderRadius: 16,
-    padding: 20,
+    padding: 18,
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.12)',
     alignItems: 'center',
   },
   billHeroLabel: {
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: '800',
-    color: '#94A3B8',
-    letterSpacing: 1,
+    color: '#F87171',
+    letterSpacing: 0.8,
+    textAlign: 'center',
   },
   billHeroNumber: {
-    fontSize: 32,
+    fontSize: 30,
     fontWeight: '900',
     color: '#FFFFFF',
     marginTop: 4,
@@ -533,21 +607,13 @@ const styles = StyleSheet.create({
     width: '100%',
     height: 1,
     backgroundColor: 'rgba(255, 255, 255, 0.1)',
-    marginVertical: 14,
-  },
-  messageHeading: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#FDE047',
-    textAlign: 'center',
-    lineHeight: 20,
-    marginBottom: 14,
+    marginVertical: 12,
   },
   specGrid: {
     flexDirection: 'row',
     width: '100%',
-    gap: 10,
-    marginBottom: 10,
+    gap: 8,
+    marginBottom: 8,
   },
   specItem: {
     flex: 1,
@@ -570,39 +636,67 @@ const styles = StyleSheet.create({
   eventIdText: {
     fontSize: 10,
     color: '#64748B',
-    marginTop: 6,
+    marginTop: 8,
     fontFamily: 'monospace',
   },
   stopActionContainer: {
-    paddingHorizontal: 20,
+    paddingHorizontal: 16,
     paddingBottom: 24,
     paddingTop: 10,
     backgroundColor: '#0B132B',
   },
-  stopAlarmButton: {
+  actionButtonsRow: {
+    flexDirection: 'row',
+    gap: 12,
+    width: '100%',
+  },
+  openPoButton: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#2563EB',
+    paddingVertical: 16,
+    borderRadius: 12,
+    gap: 8,
+    elevation: 8,
+    shadowColor: '#2563EB',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.4,
+    shadowRadius: 10,
+  },
+  openPoText: {
+    fontSize: 16,
+    fontWeight: '900',
+    color: '#FFFFFF',
+    letterSpacing: 0.8,
+  },
+  stopAlarmButtonHalf: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: '#DC2626',
-    paddingVertical: 18,
-    borderRadius: 14,
-    gap: 12,
+    paddingVertical: 16,
+    borderRadius: 12,
+    gap: 8,
     elevation: 8,
     shadowColor: '#DC2626',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.5,
-    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.4,
+    shadowRadius: 10,
   },
   stopAlarmText: {
-    fontSize: 19,
+    fontSize: 16,
     fontWeight: '900',
     color: '#FFFFFF',
-    letterSpacing: 1,
+    letterSpacing: 0.8,
   },
   stopHelperText: {
     fontSize: 11,
     color: '#94A3B8',
     textAlign: 'center',
-    marginTop: 8,
+    marginTop: 10,
+    lineHeight: 15,
   },
 });

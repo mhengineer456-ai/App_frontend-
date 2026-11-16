@@ -7,12 +7,14 @@ import { notificationsApi } from '../api/endpoints';
 type NotificationListener = (notification: RealtimeScanNotification) => void;
 type StatusChangeListener = (statusChange: NotificationStatusChange) => void;
 type ConnectionListener = (connected: boolean) => void;
+type AlarmStopListener = (data: { eventId?: string; poNumber?: string; stoppedByName?: string }) => void;
 
 class SocketService {
   private socket: Socket | null = null;
   private notificationListeners: Set<NotificationListener> = new Set();
   private statusChangeListeners: Set<StatusChangeListener> = new Set();
   private connectionListeners: Set<ConnectionListener> = new Set();
+  private alarmStopListeners: Set<AlarmStopListener> = new Set();
   private lastSyncTime: string = new Date().toISOString();
   private isConnecting: boolean = false;
   private hasLoggedConnectionError: boolean = false;
@@ -135,6 +137,18 @@ class SocketService {
       });
     });
 
+    // Real-time Event: Alarm Stopped by user or remote panel
+    this.socket.on('po:alarm_stopped', (data: { eventId?: string; poNumber?: string; stoppedByName?: string }) => {
+      console.log('[SocketClient] 🛑 Real-time PO Alarm Stopped:', data.poNumber || data.eventId, 'by', data.stoppedByName);
+      this.alarmStopListeners.forEach((listener) => {
+        try {
+          listener(data);
+        } catch (e) {
+          console.warn('[SocketClient] Alarm stop listener error:', e);
+        }
+      });
+    });
+
     // Real-time Event: Batch of Missed Notifications after reconnect
     this.socket.on('notification:missed_batch', (data: { notifications: RealtimeScanNotification[]; serverTimestamp: string }) => {
       if (data.serverTimestamp) {
@@ -208,6 +222,13 @@ class SocketService {
     this.notificationListeners.add(listener);
     return () => {
       this.notificationListeners.delete(listener);
+    };
+  }
+
+  public onAlarmStopped(listener: AlarmStopListener): () => void {
+    this.alarmStopListeners.add(listener);
+    return () => {
+      this.alarmStopListeners.delete(listener);
     };
   }
 
