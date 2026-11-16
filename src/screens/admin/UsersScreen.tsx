@@ -372,23 +372,10 @@ export const UsersScreen: React.FC = () => {
 
   const handleDeleteUser = (user: User) => {
     if (user.id === currentUser?.id) {
-      showToast({ message: 'You cannot delete your own admin account', type: 'error' });
+      showToast({ message: 'You cannot delete your own admin account while signed in.', type: 'error' });
       return;
     }
 
-    // Safety rule: account must be disabled first before deleting
-    if (user.isActive) {
-      setConfirmModal({
-        visible: true,
-        type: 'active',
-        user,
-        targetActive: false,
-      });
-      showToast({ message: 'Safety Rule: Disable account first before permanent deletion.', type: 'info' });
-      return;
-    }
-
-    // User is disabled -> allow permanent deletion
     setConfirmModal({
       visible: true,
       type: 'delete',
@@ -657,7 +644,8 @@ export const UsersScreen: React.FC = () => {
 
                 <View style={[styles.cardDivider, { backgroundColor: colors.border }]} />
 
-                <View style={styles.cardBottom}>
+                {/* Role Info & Role Switcher */}
+                <View style={styles.cardInfoRow}>
                   <View style={styles.roleCol}>
                     <RoleBadge role={item.role} size="sm" />
                     <Text
@@ -674,53 +662,56 @@ export const UsersScreen: React.FC = () => {
                   </View>
 
                   {!isSelf && (
-                    <View style={styles.actionsRightRow}>
-                      <Pressable
-                        accessibilityRole="button"
-                        onPress={() => handleChangeRole(item)}
-                        style={[styles.changeRoleBtn, { borderColor: colors.border }]}
-                        hitSlop={6}
-                      >
-                        <Ionicons
-                          name="swap-horizontal-outline"
-                          size={13}
-                          color={colors.primary}
-                        />
-                        <Text style={[styles.changeRoleText, { color: colors.primary }]}>
-                          Make {item.role === 'admin' ? 'Supervisor' : 'Admin'}
-                        </Text>
-                      </Pressable>
-
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel="Delete User ID"
-                        onPress={() => handleDeleteUser(item)}
-                        style={[
-                          styles.deleteUserBtn,
-                          {
-                            borderColor: item.isActive ? colors.border : '#EF4444',
-                            backgroundColor: item.isActive ? colors.surfaceSubtle : '#FEE2E2',
-                          },
-                        ]}
-                        hitSlop={6}
-                      >
-                        <Ionicons
-                          name={item.isActive ? 'lock-closed-outline' : 'trash-outline'}
-                          size={13}
-                          color={item.isActive ? colors.textSecondary : '#DC2626'}
-                        />
-                        <Text
-                          style={[
-                            styles.deleteUserText,
-                            { color: item.isActive ? colors.textSecondary : '#DC2626' },
-                          ]}
-                        >
-                          {item.isActive ? 'Disable to Delete' : 'Delete ID'}
-                        </Text>
-                      </Pressable>
-                    </View>
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() => handleChangeRole(item)}
+                      style={[styles.changeRoleBtn, { borderColor: colors.border }]}
+                      hitSlop={6}
+                    >
+                      <Ionicons
+                        name="swap-horizontal-outline"
+                        size={13}
+                        color={colors.primary}
+                      />
+                      <Text style={[styles.changeRoleText, { color: colors.primary }]}>
+                        Make {item.role === 'admin' ? 'Supervisor' : 'Admin'}
+                      </Text>
+                    </Pressable>
                   )}
                 </View>
+
+                {/* Dedicated Delete User Row (Prominent, Always Visible) */}
+                {!isSelf && (
+                  <View style={[styles.cardDeleteRow, { borderTopColor: colors.border }]}>
+                    <View style={styles.statusPill}>
+                      <View
+                        style={[
+                          styles.statusDot,
+                          { backgroundColor: item.isActive ? '#10B981' : '#9CA3AF' },
+                        ]}
+                      />
+                      <Text
+                        style={[
+                          styles.statusPillText,
+                          { color: item.isActive ? '#047857' : '#6B7280' },
+                        ]}
+                      >
+                        {item.isActive ? 'Active Status' : 'Disabled'}
+                      </Text>
+                    </View>
+
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Delete User Account"
+                      onPress={() => handleDeleteUser(item)}
+                      style={styles.prominentDeleteBtn}
+                      hitSlop={6}
+                    >
+                      <Ionicons name="trash-outline" size={14} color="#DC2626" />
+                      <Text style={styles.prominentDeleteBtnText}>Delete ID</Text>
+                    </Pressable>
+                  </View>
+                )}
               </Card>
             );
           }}
@@ -1048,21 +1039,23 @@ export const UsersScreen: React.FC = () => {
           confirmModal.type === 'active'
             ? 'Disable User Account?'
             : confirmModal.type === 'delete'
-            ? `Permanently Delete Staff ID #${confirmModal.user?.id}?`
+            ? `Delete User ID #${confirmModal.user?.id}?`
             : `Change Role to ${confirmModal.targetRole?.toUpperCase()}?`
         }
         message={
           confirmModal.type === 'active'
             ? `Are you sure you want to disable ${confirmModal.user?.name}? They will be logged out and cannot sign in until re-enabled.`
             : confirmModal.type === 'delete'
-            ? `Are you sure you want to PERMANENTLY DELETE ${confirmModal.user?.name} (${confirmModal.user?.email})? This action cannot be undone and will delete their login credentials.`
+            ? confirmModal.user?.isActive
+              ? `User #${confirmModal.user?.id} (${confirmModal.user?.name} - ${confirmModal.user?.role?.toUpperCase()}) is currently Active.\n\nDeleting will immediately revoke all sessions and permanently delete this account. Are you sure you want to proceed?`
+              : `Are you sure you want to permanently delete User #${confirmModal.user?.id} (${confirmModal.user?.name} - ${confirmModal.user?.role?.toUpperCase()})? This action cannot be undone.`
             : `Change ${confirmModal.user?.name}'s permissions from ${confirmModal.user?.role} to ${confirmModal.targetRole}?`
         }
         confirmLabel={
           confirmModal.type === 'active'
             ? 'Disable'
             : confirmModal.type === 'delete'
-            ? 'Delete ID Permanently'
+            ? 'Delete Account'
             : 'Update Role'
         }
         isDestructive={confirmModal.type === 'active' || confirmModal.type === 'delete'}
@@ -1244,23 +1237,49 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     marginLeft: 4,
   },
-  actionsRightRow: {
+  cardInfoRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 6,
+  },
+  cardDeleteRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingTop: 8,
+    borderTopWidth: 1,
+    marginTop: 4,
+  },
+  statusPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 6,
   },
-  deleteUserBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingVertical: 6,
-    paddingHorizontal: 9,
-    borderRadius: 8,
-    borderWidth: 1,
+  statusDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
   },
-  deleteUserText: {
-    fontSize: 12,
+  statusPillText: {
+    fontSize: 11,
     fontWeight: '600',
+  },
+  prominentDeleteBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingVertical: 5,
+    paddingHorizontal: 12,
+    borderRadius: 8,
+    backgroundColor: '#FEE2E2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+  },
+  prominentDeleteBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#DC2626',
   },
   emptyContainer: {
     alignItems: 'center',

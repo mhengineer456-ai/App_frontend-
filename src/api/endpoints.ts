@@ -166,7 +166,7 @@ export const usersApi = {
   },
 
   deleteUser: async (id: number): Promise<{ ok: boolean; deletedId: number; message: string }> => {
-    const res = await apiClient.delete<{ ok: boolean; deletedId: number; message: string }>(`/users/${id}`);
+    const res = await apiClient.delete<{ ok: boolean; deletedId: number; message: string }>(`/users/${id}?force=true`);
     return res.data;
   },
 };
