@@ -41,7 +41,7 @@ export const UsersScreen: React.FC = () => {
   // Confirmation Modal
   const [confirmModal, setConfirmModal] = useState<{
     visible: boolean;
-    type: 'role' | 'active';
+    type: 'role' | 'active' | 'delete';
     user: User | null;
     targetRole?: UserRole;
     targetActive?: boolean;
@@ -199,6 +199,21 @@ export const UsersScreen: React.FC = () => {
     },
   });
 
+  const deleteMutation = useMutation({
+    mutationFn: async (id: number) => {
+      return usersApi.deleteUser(id);
+    },
+    onSuccess: (res) => {
+      queryClient.invalidateQueries({ queryKey: ['adminUsers'] });
+      showToast({ message: res.message || 'User ID deleted permanently', type: 'success' });
+      setConfirmModal({ visible: false, type: 'delete', user: null });
+    },
+    onError: (err) => {
+      showToast({ message: getErrorMessage(err, 'Failed to delete user'), type: 'error' });
+      setConfirmModal({ visible: false, type: 'delete', user: null });
+    },
+  });
+
   const createMutation = useMutation({
     mutationFn: async () => {
       if (!newName.trim()) throw new Error('Name is required');
@@ -347,6 +362,32 @@ export const UsersScreen: React.FC = () => {
     });
   };
 
+  const handleDeleteUser = (user: User) => {
+    if (user.id === currentUser?.id) {
+      showToast({ message: 'You cannot delete your own admin account', type: 'error' });
+      return;
+    }
+
+    // Safety rule: account must be disabled first before deleting
+    if (user.isActive) {
+      setConfirmModal({
+        visible: true,
+        type: 'active',
+        user,
+        targetActive: false,
+      });
+      showToast({ message: 'Safety Rule: Disable account first before permanent deletion.', type: 'info' });
+      return;
+    }
+
+    // User is disabled -> allow permanent deletion
+    setConfirmModal({
+      visible: true,
+      type: 'delete',
+      user,
+    });
+  };
+
   const handleConfirmAction = () => {
     if (!confirmModal.user) return;
     if (confirmModal.type === 'active' && confirmModal.targetActive !== undefined) {
@@ -359,6 +400,8 @@ export const UsersScreen: React.FC = () => {
         id: confirmModal.user.id,
         role: confirmModal.targetRole,
       });
+    } else if (confirmModal.type === 'delete') {
+      deleteMutation.mutate(confirmModal.user.id);
     }
   };
 
@@ -622,21 +665,51 @@ export const UsersScreen: React.FC = () => {
                   </View>
 
                   {!isSelf && (
-                    <Pressable
-                      accessibilityRole="button"
-                      onPress={() => handleChangeRole(item)}
-                      style={[styles.changeRoleBtn, { borderColor: colors.border }]}
-                      hitSlop={6}
-                    >
-                      <Ionicons
-                        name="swap-horizontal-outline"
-                        size={14}
-                        color={colors.primary}
-                      />
-                      <Text style={[styles.changeRoleText, { color: colors.primary }]}>
-                        Make {item.role === 'admin' ? 'Supervisor' : 'Admin'}
-                      </Text>
-                    </Pressable>
+                    <View style={styles.actionsRightRow}>
+                      <Pressable
+                        accessibilityRole="button"
+                        onPress={() => handleChangeRole(item)}
+                        style={[styles.changeRoleBtn, { borderColor: colors.border }]}
+                        hitSlop={6}
+                      >
+                        <Ionicons
+                          name="swap-horizontal-outline"
+                          size={13}
+                          color={colors.primary}
+                        />
+                        <Text style={[styles.changeRoleText, { color: colors.primary }]}>
+                          Make {item.role === 'admin' ? 'Supervisor' : 'Admin'}
+                        </Text>
+                      </Pressable>
+
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="Delete User ID"
+                        onPress={() => handleDeleteUser(item)}
+                        style={[
+                          styles.deleteUserBtn,
+                          {
+                            borderColor: item.isActive ? colors.border : '#EF4444',
+                            backgroundColor: item.isActive ? colors.surfaceSubtle : '#FEE2E2',
+                          },
+                        ]}
+                        hitSlop={6}
+                      >
+                        <Ionicons
+                          name={item.isActive ? 'lock-closed-outline' : 'trash-outline'}
+                          size={13}
+                          color={item.isActive ? colors.textSecondary : '#DC2626'}
+                        />
+                        <Text
+                          style={[
+                            styles.deleteUserText,
+                            { color: item.isActive ? colors.textSecondary : '#DC2626' },
+                          ]}
+                        >
+                          {item.isActive ? 'Disable to Delete' : 'Delete ID'}
+                        </Text>
+                      </Pressable>
+                    </View>
                   )}
                 </View>
               </Card>
@@ -964,16 +1037,26 @@ export const UsersScreen: React.FC = () => {
         title={
           confirmModal.type === 'active'
             ? 'Disable User Account?'
+            : confirmModal.type === 'delete'
+            ? `Permanently Delete Staff ID #${confirmModal.user?.id}?`
             : `Change Role to ${confirmModal.targetRole?.toUpperCase()}?`
         }
         message={
           confirmModal.type === 'active'
             ? `Are you sure you want to disable ${confirmModal.user?.name}? They will be logged out and cannot sign in until re-enabled.`
+            : confirmModal.type === 'delete'
+            ? `Are you sure you want to PERMANENTLY DELETE ${confirmModal.user?.name} (${confirmModal.user?.email})? This action cannot be undone and will delete their login credentials.`
             : `Change ${confirmModal.user?.name}'s permissions from ${confirmModal.user?.role} to ${confirmModal.targetRole}?`
         }
-        confirmLabel={confirmModal.type === 'active' ? 'Disable' : 'Update Role'}
-        isDestructive={confirmModal.type === 'active'}
-        loading={roleMutation.isPending || activeMutation.isPending}
+        confirmLabel={
+          confirmModal.type === 'active'
+            ? 'Disable'
+            : confirmModal.type === 'delete'
+            ? 'Delete ID Permanently'
+            : 'Update Role'
+        }
+        isDestructive={confirmModal.type === 'active' || confirmModal.type === 'delete'}
+        loading={roleMutation.isPending || activeMutation.isPending || deleteMutation.isPending}
         onConfirm={handleConfirmAction}
         onCancel={() => setConfirmModal({ visible: false, type: 'active', user: null })}
       />
@@ -1150,6 +1233,24 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
     marginLeft: 4,
+  },
+  actionsRightRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  deleteUserBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingVertical: 6,
+    paddingHorizontal: 9,
+    borderRadius: 8,
+    borderWidth: 1,
+  },
+  deleteUserText: {
+    fontSize: 12,
+    fontWeight: '600',
   },
   emptyContainer: {
     alignItems: 'center',

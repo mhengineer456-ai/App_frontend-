@@ -265,38 +265,11 @@ export const LoginScreen: React.FC = () => {
               style={styles.submitButton}
             />
 
-            <View style={styles.switchAuthRow}>
-              <Text
-                style={[
-                  styles.switchAuthText,
-                  {
-                    color: colors.textSecondary,
-                    fontSize: typography.fontSize.sm,
-                    fontFamily: typography.fontFamily.regular,
-                  },
-                ]}
-              >
-                Don't have an account?{' '}
+            <View style={styles.adminOnlyNoticeRow}>
+              <Ionicons name="shield-checkmark" size={14} color={colors.primary} />
+              <Text style={[styles.adminOnlyNoticeText, { color: colors.textSecondary }]}>
+                Staff accounts are created strictly by Admin in the Admin Panel. Contact Admin for login details.
               </Text>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Sign up"
-                onPress={() => navigation.navigate('Register')}
-                hitSlop={8}
-              >
-                <Text
-                  style={[
-                    styles.switchAuthLink,
-                    {
-                      color: colors.primary,
-                      fontSize: typography.fontSize.sm,
-                      fontFamily: typography.fontFamily.semiBold,
-                    },
-                  ]}
-                >
-                  Sign Up
-                </Text>
-              </Pressable>
             </View>
           </Card>
         </View>
@@ -584,5 +557,19 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 10,
     marginTop: 6,
+  },
+  adminOnlyNoticeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    marginTop: 6,
+    marginBottom: 8,
+  },
+  adminOnlyNoticeText: {
+    fontSize: 11,
+    textAlign: 'center',
+    lineHeight: 16,
   },
 });

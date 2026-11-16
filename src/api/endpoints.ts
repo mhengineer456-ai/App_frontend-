@@ -164,6 +164,11 @@ export const usersApi = {
     const res = await apiClient.patch<{ ok: boolean }>(`/users/${id}/active`, { isActive });
     return res.data;
   },
+
+  deleteUser: async (id: number): Promise<{ ok: boolean; deletedId: number; message: string }> => {
+    const res = await apiClient.delete<{ ok: boolean; deletedId: number; message: string }>(`/users/${id}`);
+    return res.data;
+  },
 };
 
 export const notificationsApi = {
