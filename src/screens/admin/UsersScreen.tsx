@@ -59,10 +59,25 @@ export const UsersScreen: React.FC = () => {
   const [newPassword, setNewPassword] = useState('');
   const [newSecretKey, setNewSecretKey] = useState('');
 
-  // Created Credentials Display Modal State
+  // Password Visibility Toggle per user
+  const [visiblePasswords, setVisiblePasswords] = useState<Record<number, boolean>>({});
+
+  // Change Password Modal State
+  const [changePasswordModal, setChangePasswordModal] = useState<{
+    visible: boolean;
+    user: User | null;
+    newPassword: string;
+  }>({
+    visible: false,
+    user: null,
+    newPassword: '',
+  });
+
+  // Created / Updated Credentials Display Modal State
   const [credentialsModal, setCredentialsModal] = useState<{
     visible: boolean;
     user: (User & { tempPassword?: string }) | null;
+    title?: string;
   }>({
     visible: false,
     user: null,
@@ -82,6 +97,7 @@ export const UsersScreen: React.FC = () => {
         email: 'admin@materialscan.com',
         role: 'admin',
         isActive: true,
+        plainPassword: 'AdminPassword123!',
         createdAt: '2026-10-25T10:00:00.000Z',
         scanCount: 15,
       },
@@ -91,6 +107,7 @@ export const UsersScreen: React.FC = () => {
         email: 'supervisor@billtracking.com',
         role: 'supervisor',
         isActive: true,
+        plainPassword: 'SupervisorPassword123!',
         createdAt: '2026-10-26T11:00:00.000Z',
         scanCount: 6,
       },
@@ -100,6 +117,7 @@ export const UsersScreen: React.FC = () => {
         email: 'gate@billtracking.com',
         role: 'gate',
         isActive: true,
+        plainPassword: 'GatePassword123!',
         createdAt: '2026-10-26T08:00:00.000Z',
         scanCount: 12,
       },
@@ -109,6 +127,7 @@ export const UsersScreen: React.FC = () => {
         email: 'user@materialscan.com',
         role: 'user',
         isActive: true,
+        plainPassword: 'UserPassword123!',
         createdAt: '2026-10-26T09:00:00.000Z',
         scanCount: 3,
       },
@@ -118,6 +137,7 @@ export const UsersScreen: React.FC = () => {
       list.unshift({
         ...currentUser,
         isActive: true,
+        plainPassword: 'AdminPassword123!',
         createdAt: new Date().toISOString(),
         scanCount: 0,
       });
@@ -223,6 +243,63 @@ export const UsersScreen: React.FC = () => {
     setNewSecretKey('');
     setNewRole('supervisor');
     setIsAddModalVisible(true);
+  };
+
+  const changePasswordMutation = useMutation({
+    mutationFn: async ({ id, password }: { id: number; password: string }) => {
+      return usersApi.updatePassword(id, password);
+    },
+    onSuccess: (res) => {
+      queryClient.invalidateQueries({ queryKey: ['adminUsers'] });
+      setChangePasswordModal({ visible: false, user: null, newPassword: '' });
+      setCredentialsModal({
+        visible: true,
+        user: {
+          ...res.user,
+          tempPassword: res.newPassword,
+        },
+        title: 'New Password Created!',
+      });
+      showToast({ message: `Password for ${res.user.name} updated!`, type: 'success' });
+    },
+    onError: (err) => {
+      showToast({ message: getErrorMessage(err, 'Failed to update password'), type: 'error' });
+    },
+  });
+
+  const togglePasswordVisibility = (userId: number) => {
+    setVisiblePasswords((prev) => ({
+      ...prev,
+      [userId]: !prev[userId],
+    }));
+  };
+
+  const handleOpenChangePasswordModal = (user: User) => {
+    const autoPass = `Sup@${Math.floor(1000 + Math.random() * 9000)}`;
+    setChangePasswordModal({
+      visible: true,
+      user,
+      newPassword: autoPass,
+    });
+  };
+
+  const handleShareSingleUserCredentials = async (user: User) => {
+    const plainPass = user.plainPassword || 'SupervisorPassword123!';
+    const msg =
+      `🔐 MaterialScan Login Credentials\n\n` +
+      `Staff ID: #${user.id}\n` +
+      `Name: ${user.name}\n` +
+      `Assigned Role: ${user.role.toUpperCase()}\n` +
+      `Login Email: ${user.email}\n` +
+      `Password: ${plainPass}\n\n` +
+      `Download/Open MaterialScan app and sign in with these credentials.`;
+
+    try {
+      await Share.share({
+        title: `Login Credentials for ${user.name}`,
+        message: msg,
+      });
+    } catch {}
   };
 
   const handleShareCredentials = async () => {
@@ -482,6 +559,50 @@ export const UsersScreen: React.FC = () => {
                   </View>
                 </View>
 
+                {/* Admin Password & Credentials Bar */}
+                <View style={[styles.credSection, { backgroundColor: colors.surfaceSubtle, borderColor: colors.border }]}>
+                  <View style={styles.credFieldCol}>
+                    <Text style={[styles.credFieldLabel, { color: colors.textSecondary }]}>PASSWORD</Text>
+                    <View style={styles.credPassRow}>
+                      <Ionicons name="key-outline" size={13} color={colors.primary} />
+                      <Text style={[styles.credPassText, { color: colors.text }]}>
+                        {visiblePasswords[item.id] ? (item.plainPassword || 'SupervisorPassword123!') : '••••••••'}
+                      </Text>
+                      <Pressable
+                        onPress={() => togglePasswordVisibility(item.id)}
+                        hitSlop={8}
+                        style={styles.eyeBtn}
+                      >
+                        <Ionicons
+                          name={visiblePasswords[item.id] ? 'eye-off-outline' : 'eye-outline'}
+                          size={16}
+                          color={colors.textSecondary}
+                        />
+                      </Pressable>
+                    </View>
+                  </View>
+
+                  <View style={styles.credActionBtns}>
+                    <Pressable
+                      onPress={() => handleShareSingleUserCredentials(item)}
+                      style={[styles.miniActionBtn, { borderColor: colors.border }]}
+                      hitSlop={6}
+                    >
+                      <Ionicons name="share-social-outline" size={13} color={colors.primary} />
+                      <Text style={[styles.miniActionText, { color: colors.primary }]}>Share</Text>
+                    </Pressable>
+
+                    <Pressable
+                      onPress={() => handleOpenChangePasswordModal(item)}
+                      style={[styles.miniActionBtnHighlight, { backgroundColor: colors.primary }]}
+                      hitSlop={6}
+                    >
+                      <Ionicons name="create-outline" size={13} color="#FFFFFF" />
+                      <Text style={styles.miniActionTextWhite}>Change Pass</Text>
+                    </Pressable>
+                  </View>
+                </View>
+
                 <View style={[styles.cardDivider, { backgroundColor: colors.border }]} />
 
                 <View style={styles.cardBottom}>
@@ -687,9 +808,11 @@ export const UsersScreen: React.FC = () => {
               <Ionicons name="checkmark-circle" size={48} color="#10B981" />
             </View>
 
-            <Text style={[styles.credTitle, { color: colors.text }]}>Login Credentials Ready</Text>
+            <Text style={[styles.credTitle, { color: colors.text }]}>
+              {credentialsModal.title || 'Login Credentials Ready'}
+            </Text>
             <Text style={[styles.credSubtitle, { color: colors.textSecondary }]}>
-              Account created successfully. Provide these login details to the supervisor:
+              {credentialsModal.title ? 'Password has been updated. Provide these new login details to the user:' : 'Account created successfully. Provide these login details to the supervisor:'}
             </Text>
 
             {credentialsModal.user && (
@@ -744,6 +867,91 @@ export const UsersScreen: React.FC = () => {
                 label="Done"
                 variant="outline"
                 onPress={() => setCredentialsModal({ visible: false, user: null })}
+              />
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* =========================================================================
+          CHANGE / RESET PASSWORD MODAL (ADMIN ONLY)
+          ========================================================================= */}
+      <Modal
+        visible={changePasswordModal.visible}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setChangePasswordModal({ visible: false, user: null, newPassword: '' })}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalContent, { backgroundColor: colors.surface }]}>
+            <View style={styles.modalHeader}>
+              <View>
+                <Text style={[styles.modalTitle, { color: colors.text }]}>Change User Password</Text>
+                <Text style={[styles.modalSubtitle, { color: colors.textSecondary }]}>
+                  {changePasswordModal.user?.name} (#{changePasswordModal.user?.id}) • {changePasswordModal.user?.role?.toUpperCase()}
+                </Text>
+              </View>
+              <Pressable
+                onPress={() => setChangePasswordModal({ visible: false, user: null, newPassword: '' })}
+                hitSlop={8}
+                style={[styles.closeModalBtn, { backgroundColor: colors.surfaceSubtle }]}
+              >
+                <Ionicons name="close" size={20} color={colors.text} />
+              </Pressable>
+            </View>
+
+            <View style={[styles.userNoticeBox, { backgroundColor: colors.surfaceSubtle, borderColor: colors.border }]}>
+              <Ionicons name="information-circle-outline" size={16} color={colors.primary} />
+              <Text style={[styles.userNoticeText, { color: colors.textSecondary }]}>
+                Only admin can reset this. The user can log in with this new password immediately.
+              </Text>
+            </View>
+
+            <View style={styles.passwordHeader}>
+              <Text style={[styles.inputLabel, { color: colors.text, marginBottom: 4 }]}>New Password</Text>
+              <Pressable
+                onPress={() => {
+                  const autoPass = `Sup@${Math.floor(1000 + Math.random() * 9000)}`;
+                  setChangePasswordModal((prev) => ({ ...prev, newPassword: autoPass }));
+                }}
+                hitSlop={6}
+              >
+                <Text style={[styles.autoGenText, { color: colors.primary }]}>↻ Auto Generate</Text>
+              </Pressable>
+            </View>
+
+            <TextField
+              placeholder="Enter new password (min 6 chars)"
+              value={changePasswordModal.newPassword}
+              onChangeText={(text) => setChangePasswordModal((prev) => ({ ...prev, newPassword: text }))}
+              secureTextEntry
+              leftIcon={<Ionicons name="lock-closed-outline" size={18} color={colors.primary} />}
+              containerStyle={{ marginBottom: 20 }}
+            />
+
+            <View style={styles.modalActions}>
+              <Button
+                label="Cancel"
+                variant="outline"
+                onPress={() => setChangePasswordModal({ visible: false, user: null, newPassword: '' })}
+                style={{ flex: 1, marginRight: 8 }}
+              />
+              <Button
+                label="Save New Password"
+                variant="primary"
+                loading={changePasswordMutation.isPending}
+                onPress={() => {
+                  if (!changePasswordModal.user) return;
+                  if (!changePasswordModal.newPassword.trim() || changePasswordModal.newPassword.trim().length < 6) {
+                    showToast({ message: 'Password must be at least 6 characters', type: 'error' });
+                    return;
+                  }
+                  changePasswordMutation.mutate({
+                    id: changePasswordModal.user.id,
+                    password: changePasswordModal.newPassword.trim(),
+                  });
+                }}
+                style={{ flex: 1.5 }}
               />
             </View>
           </View>
@@ -1085,5 +1293,82 @@ const styles = StyleSheet.create({
   },
   credActions: {
     width: '100%',
+  },
+  credSection: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+    borderRadius: 10,
+    borderWidth: 1,
+    marginTop: 8,
+  },
+  credFieldCol: {
+    flex: 1,
+  },
+  credFieldLabel: {
+    fontSize: 9,
+    fontWeight: '700',
+    letterSpacing: 0.5,
+  },
+  credPassRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 2,
+  },
+  credPassText: {
+    fontSize: 12,
+    fontWeight: '700',
+    letterSpacing: 0.5,
+  },
+  eyeBtn: {
+    padding: 2,
+  },
+  credActionBtns: {
+    flexDirection: 'row',
+    gap: 6,
+    alignItems: 'center',
+  },
+  miniActionBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingVertical: 5,
+    paddingHorizontal: 8,
+    borderRadius: 7,
+    borderWidth: 1,
+  },
+  miniActionText: {
+    fontSize: 11,
+    fontWeight: '600',
+  },
+  miniActionBtnHighlight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingVertical: 5,
+    paddingHorizontal: 9,
+    borderRadius: 7,
+  },
+  miniActionTextWhite: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  userNoticeBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    padding: 10,
+    borderRadius: 10,
+    borderWidth: 1,
+    marginBottom: 16,
+  },
+  userNoticeText: {
+    flex: 1,
+    fontSize: 11,
+    lineHeight: 16,
   },
 });

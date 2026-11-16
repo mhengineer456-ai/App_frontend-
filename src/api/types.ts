@@ -68,6 +68,7 @@ export interface User {
   baseRole?: UserRole;
   isActive?: boolean;
   scanCount?: number;
+  plainPassword?: string;
   createdAt?: string;
 }
 
@@ -399,6 +400,13 @@ export interface CreateUserResponse {
   ok: boolean;
   user: User & { tempPassword?: string };
   message?: string;
+}
+
+export interface UpdatePasswordResponse {
+  ok: boolean;
+  user: User;
+  newPassword: string;
+  message: string;
 }
 
 export interface NotificationItem {

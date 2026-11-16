@@ -14,6 +14,7 @@ import {
   MyScansResponse,
   NotificationsResponse,
   ScanStatus,
+  UpdatePasswordResponse,
   User,
   UserNotificationSettings,
   UserRole,
@@ -146,6 +147,11 @@ export const usersApi = {
 
   createUser: async (payload: CreateUserPayload): Promise<CreateUserResponse> => {
     const res = await apiClient.post<CreateUserResponse>('/users', payload);
+    return res.data;
+  },
+
+  updatePassword: async (id: number, password?: string): Promise<UpdatePasswordResponse> => {
+    const res = await apiClient.patch<UpdatePasswordResponse>(`/users/${id}/password`, { password });
     return res.data;
   },
 
