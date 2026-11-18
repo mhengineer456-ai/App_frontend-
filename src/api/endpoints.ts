@@ -160,6 +160,11 @@ export const usersApi = {
     return res.data;
   },
 
+  updateDepartment: async (id: number, department: string | null): Promise<{ ok: boolean; department: string | null }> => {
+    const res = await apiClient.patch<{ ok: boolean; department: string | null }>(`/users/${id}/department`, { department });
+    return res.data;
+  },
+
   updateActive: async (id: number, isActive: boolean): Promise<{ ok: boolean }> => {
     const res = await apiClient.patch<{ ok: boolean }>(`/users/${id}/active`, { isActive });
     return res.data;

@@ -66,6 +66,7 @@ export interface User {
   email: string;
   role: UserRole;
   baseRole?: UserRole;
+  department?: string | null;
   isActive?: boolean;
   scanCount?: number;
   plainPassword?: string;
@@ -393,6 +394,7 @@ export interface CreateUserPayload {
   email: string;
   password?: string;
   role: UserRole;
+  department?: string | null;
   secretKey?: string;
 }
 

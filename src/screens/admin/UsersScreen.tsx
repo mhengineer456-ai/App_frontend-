@@ -29,6 +29,30 @@ import { getErrorMessage } from '../../api/client';
 import { Button } from '../../components/Button';
 import { TextField } from '../../components/TextField';
 
+export const DEPARTMENTS = [
+  { id: 'packing', label: 'Packing', icon: 'archive-outline', color: '#8B5CF6', bg: '#F3E8FF' },
+  { id: 'stitching', label: 'Stitching', icon: 'shirt-outline', color: '#EC4899', bg: '#FCE7F3' },
+  { id: 'overlock', label: 'Overlock', icon: 'infinite-outline', color: '#06B6D4', bg: '#CFFAFE' },
+  { id: 'store', label: 'Store', icon: 'cube-outline', color: '#D97706', bg: '#FEF3C7' },
+  { id: 'cutting', label: 'Cutting', icon: 'cut-outline', color: '#EF4444', bg: '#FEE2E2' },
+  { id: 'kaagbutton', label: 'Kaaj Button', icon: 'disc-outline', color: '#10B981', bg: '#D1FAE5' },
+  { id: 'washing', label: 'Washing', icon: 'water-outline', color: '#2563EB', bg: '#DBEAFE' },
+] as const;
+
+export type DepartmentId = typeof DEPARTMENTS[number]['id'];
+
+export const getDepartmentMeta = (dept?: string | null) => {
+  if (!dept) return null;
+  const normalized = dept.toLowerCase().replace(/[^a-z]/g, '');
+  return DEPARTMENTS.find((d) => d.id === normalized || d.id === dept.toLowerCase()) || {
+    id: dept.toLowerCase(),
+    label: dept.charAt(0).toUpperCase() + dept.slice(1),
+    icon: 'briefcase-outline' as const,
+    color: '#6B7280',
+    bg: '#F3F4F6',
+  };
+};
+
 export const UsersScreen: React.FC = () => {
   const { colors, typography, borderRadius } = useAppTheme();
   const currentUser = useAuthStore((s) => s.user);
@@ -37,7 +61,7 @@ export const UsersScreen: React.FC = () => {
 
   // Search & Filter State
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedRoleFilter, setSelectedRoleFilter] = useState<'all' | UserRole>('all');
+  const [selectedFilter, setSelectedFilter] = useState<string>('all');
 
   // Confirmation Modal
   const [confirmModal, setConfirmModal] = useState<{
@@ -57,8 +81,18 @@ export const UsersScreen: React.FC = () => {
   const [newName, setNewName] = useState('');
   const [newEmail, setNewEmail] = useState('');
   const [newRole, setNewRole] = useState<UserRole>('supervisor');
+  const [newDepartment, setNewDepartment] = useState<string | null>(null);
   const [newPassword, setNewPassword] = useState('');
   const [newSecretKey, setNewSecretKey] = useState('');
+
+  // Department Change Modal State (for existing user)
+  const [deptModal, setDeptModal] = useState<{
+    visible: boolean;
+    user: User | null;
+  }>({
+    visible: false,
+    user: null,
+  });
 
   // Password Visibility Toggle per user
   const [visiblePasswords, setVisiblePasswords] = useState<Record<number, boolean>>({});
@@ -151,9 +185,16 @@ export const UsersScreen: React.FC = () => {
   // Filter & Search users
   const displayedUsers = useMemo(() => {
     return rawUsers.filter((u) => {
-      // Role filter
-      if (selectedRoleFilter !== 'all' && u.role !== selectedRoleFilter) {
-        return false;
+      // Role or Department filter
+      if (selectedFilter !== 'all') {
+        const isRole = ['admin', 'supervisor', 'gate', 'store', 'user'].includes(selectedFilter);
+        if (isRole) {
+          if (u.role !== selectedFilter && u.baseRole !== selectedFilter) return false;
+        } else {
+          // Department filter
+          const normalizedDept = (u.department || '').toLowerCase().replace(/[^a-z]/g, '');
+          if (normalizedDept !== selectedFilter.toLowerCase()) return false;
+        }
       }
       // Search query
       if (!searchQuery.trim()) return true;
@@ -161,9 +202,10 @@ export const UsersScreen: React.FC = () => {
       const matchName = (u.name || '').toLowerCase().includes(q);
       const matchEmail = (u.email || '').toLowerCase().includes(q);
       const matchId = String(u.id) === q.replace(/^#/, '');
-      return matchName || matchEmail || matchId;
+      const matchDept = (u.department || '').toLowerCase().includes(q);
+      return matchName || matchEmail || matchId || matchDept;
     });
-  }, [rawUsers, selectedRoleFilter, searchQuery]);
+  }, [rawUsers, selectedFilter, searchQuery]);
 
   const supervisorCount = useMemo(() => {
     return rawUsers.filter((u) => u.role === 'supervisor' || u.baseRole === 'supervisor').length;
@@ -182,6 +224,20 @@ export const UsersScreen: React.FC = () => {
     onError: (err) => {
       showToast({ message: getErrorMessage(err, 'Failed to update role'), type: 'error' });
       setConfirmModal({ visible: false, type: 'role', user: null });
+    },
+  });
+
+  const departmentMutation = useMutation({
+    mutationFn: async ({ id, department }: { id: number; department: string | null }) => {
+      return usersApi.updateDepartment(id, department);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['adminUsers'] });
+      setDeptModal({ visible: false, user: null });
+      showToast({ message: 'Department updated successfully!', type: 'success' });
+    },
+    onError: (err) => {
+      showToast({ message: getErrorMessage(err, 'Failed to update department'), type: 'error' });
     },
   });
 
@@ -226,6 +282,7 @@ export const UsersScreen: React.FC = () => {
         name: newName.trim(),
         email: newEmail.trim().toLowerCase(),
         role: newRole,
+        department: newDepartment || (newRole === 'store' ? 'store' : null),
         password: newPassword.trim() || undefined,
         secretKey: newSecretKey.trim() || undefined,
       });
@@ -238,6 +295,7 @@ export const UsersScreen: React.FC = () => {
       setNewPassword('');
       setNewSecretKey('');
       setNewRole('supervisor');
+      setNewDepartment(null);
 
       // Display the generated credentials to the admin
       setCredentialsModal({
@@ -266,6 +324,7 @@ export const UsersScreen: React.FC = () => {
     setNewPassword(autoPass);
     setNewSecretKey('');
     setNewRole('supervisor');
+    setNewDepartment(null);
     setIsAddModalVisible(true);
   };
 
@@ -309,10 +368,12 @@ export const UsersScreen: React.FC = () => {
 
   const handleShareSingleUserCredentials = async (user: User) => {
     const plainPass = user.plainPassword || 'SupervisorPassword123!';
+    const deptInfo = user.department ? `Department: ${getDepartmentMeta(user.department)?.label || user.department}\n` : '';
     const msg =
       `🔐 MaterialScan Login Credentials\n\n` +
       `Staff ID: #${user.id}\n` +
       `Name: ${user.name}\n` +
+      deptInfo +
       `Assigned Role: ${user.role.toUpperCase()}\n` +
       `Login Email: ${user.email}\n` +
       `Password: ${plainPass}\n\n` +
@@ -329,10 +390,12 @@ export const UsersScreen: React.FC = () => {
   const handleShareCredentials = async () => {
     if (!credentialsModal.user) return;
     const u = credentialsModal.user;
+    const deptInfo = u.department ? `Department: ${getDepartmentMeta(u.department)?.label || u.department}\n` : '';
     const msg =
       `🔐 MaterialScan Login Credentials\n\n` +
       `Staff ID: #${u.id}\n` +
       `Name: ${u.name}\n` +
+      deptInfo +
       `Assigned Role: ${u.role.toUpperCase()}\n` +
       `Login Email: ${u.email}\n` +
       `Password: ${u.tempPassword || 'Set by Admin'}\n\n` +
@@ -440,7 +503,7 @@ export const UsersScreen: React.FC = () => {
           ) : null}
         </View>
 
-        {/* Role Pills (Horizontal Scrollable) */}
+        {/* Role & Department Pills (Horizontal Scrollable) */}
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -449,16 +512,22 @@ export const UsersScreen: React.FC = () => {
           {[
             { id: 'all', label: `All (${rawUsers.length})` },
             { id: 'supervisor', label: `Supervisors (${supervisorCount})` },
-            { id: 'gate', label: 'Gate' },
+            { id: 'packing', label: 'Packing' },
+            { id: 'stitching', label: 'Stitching' },
+            { id: 'overlock', label: 'Overlock' },
+            { id: 'cutting', label: 'Cutting' },
+            { id: 'kaagbutton', label: 'Kaaj Button' },
+            { id: 'washing', label: 'Washing' },
             { id: 'store', label: 'Store' },
+            { id: 'gate', label: 'Gate' },
             { id: 'user', label: 'User' },
             { id: 'admin', label: 'Admin' },
           ].map((pill) => {
-            const isSelected = selectedRoleFilter === pill.id;
+            const isSelected = selectedFilter === pill.id;
             return (
               <Pressable
                 key={pill.id}
-                onPress={() => setSelectedRoleFilter(pill.id as any)}
+                onPress={() => setSelectedFilter(pill.id)}
                 style={[
                   styles.filterPill,
                   {
@@ -549,6 +618,44 @@ export const UsersScreen: React.FC = () => {
                       <View style={[styles.idBadge, { backgroundColor: colors.surfaceSubtle, borderColor: colors.border }]}>
                         <Text style={[styles.idBadgeText, { color: colors.textSecondary }]}>#{item.id}</Text>
                       </View>
+
+                      {/* Department Badge (packing, stitching, overlock, store, cutting, kaagbutton, washing) */}
+                      {item.department ? (
+                        <Pressable
+                          onPress={() => setDeptModal({ visible: true, user: item })}
+                          style={[
+                            styles.deptBadge,
+                            {
+                              backgroundColor: getDepartmentMeta(item.department)?.bg || colors.surfaceSubtle,
+                              borderColor: `${getDepartmentMeta(item.department)?.color || colors.primary}40`,
+                            },
+                          ]}
+                          hitSlop={6}
+                        >
+                          <Ionicons
+                            name={(getDepartmentMeta(item.department)?.icon as any) || 'briefcase-outline'}
+                            size={11}
+                            color={getDepartmentMeta(item.department)?.color || colors.primary}
+                          />
+                          <Text
+                            style={[
+                              styles.deptBadgeText,
+                              { color: getDepartmentMeta(item.department)?.color || colors.primary },
+                            ]}
+                          >
+                            {getDepartmentMeta(item.department)?.label || item.department}
+                          </Text>
+                        </Pressable>
+                      ) : !isSelf ? (
+                        <Pressable
+                          onPress={() => setDeptModal({ visible: true, user: item })}
+                          style={[styles.setDeptBtn, { borderColor: colors.border }]}
+                          hitSlop={6}
+                        >
+                          <Ionicons name="add" size={10} color={colors.textSecondary} />
+                          <Text style={[styles.setDeptBtnText, { color: colors.textSecondary }]}>Dept</Text>
+                        </Pressable>
+                      ) : null}
 
                       {isSelf && (
                         <View style={styles.youBadge}>
@@ -687,21 +794,43 @@ export const UsersScreen: React.FC = () => {
                   </View>
 
                   {!isSelf && (
-                    <Pressable
-                      accessibilityRole="button"
-                      onPress={() => handleChangeRole(item)}
-                      style={[styles.changeRoleBtn, { borderColor: colors.border }]}
-                      hitSlop={6}
-                    >
-                      <Ionicons
-                        name="swap-horizontal-outline"
-                        size={13}
-                        color={colors.primary}
-                      />
-                      <Text style={[styles.changeRoleText, { color: colors.primary }]}>
-                        Make {item.role === 'admin' ? 'Supervisor' : 'Admin'}
-                      </Text>
-                    </Pressable>
+                    <View style={styles.cardActionsGroup}>
+                      <Pressable
+                        onPress={() => setDeptModal({ visible: true, user: item })}
+                        style={[styles.changeDeptBtn, { borderColor: colors.border }]}
+                        hitSlop={6}
+                      >
+                        <Ionicons
+                          name={(getDepartmentMeta(item.department)?.icon as any) || 'business-outline'}
+                          size={12}
+                          color={getDepartmentMeta(item.department)?.color || colors.textSecondary}
+                        />
+                        <Text
+                          style={[
+                            styles.changeDeptText,
+                            { color: getDepartmentMeta(item.department)?.color || colors.textSecondary },
+                          ]}
+                        >
+                          {item.department ? getDepartmentMeta(item.department)?.label : 'Set Dept'}
+                        </Text>
+                      </Pressable>
+
+                      <Pressable
+                        accessibilityRole="button"
+                        onPress={() => handleChangeRole(item)}
+                        style={[styles.changeRoleBtn, { borderColor: colors.border }]}
+                        hitSlop={6}
+                      >
+                        <Ionicons
+                          name="swap-horizontal-outline"
+                          size={13}
+                          color={colors.primary}
+                        />
+                        <Text style={[styles.changeRoleText, { color: colors.primary }]}>
+                          Make {item.role === 'admin' ? 'Supervisor' : 'Admin'}
+                        </Text>
+                      </Pressable>
+                    </View>
                   )}
                 </View>
 
@@ -805,6 +934,53 @@ export const UsersScreen: React.FC = () => {
                       ]}
                     >
                       {item.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            {/* Department Selection (packing, stitching, overlock, store, cutting, kaagbutton, washing) */}
+            <View style={styles.deptHeaderRow}>
+              <Text style={[styles.inputLabel, { color: colors.text, marginBottom: 0 }]}>
+                Select Department
+              </Text>
+              {newDepartment ? (
+                <Pressable onPress={() => setNewDepartment(null)} hitSlop={6}>
+                  <Text style={[styles.clearDeptText, { color: colors.primary }]}>Clear</Text>
+                </Pressable>
+              ) : null}
+            </View>
+            <View style={styles.deptPickerRow}>
+              {DEPARTMENTS.map((dept) => {
+                const isSelected = newDepartment === dept.id;
+                return (
+                  <Pressable
+                    key={dept.id}
+                    onPress={() => setNewDepartment(isSelected ? null : dept.id)}
+                    style={[
+                      styles.deptPickerItem,
+                      {
+                        backgroundColor: isSelected ? dept.bg : colors.surfaceSubtle,
+                        borderColor: isSelected ? dept.color : colors.border,
+                      },
+                    ]}
+                  >
+                    <Ionicons
+                      name={dept.icon as any}
+                      size={13}
+                      color={isSelected ? dept.color : colors.textSecondary}
+                    />
+                    <Text
+                      style={[
+                        styles.deptPickerLabel,
+                        {
+                          color: isSelected ? dept.color : colors.text,
+                          fontWeight: isSelected ? '700' : '500',
+                        },
+                      ]}
+                    >
+                      {dept.label}
                     </Text>
                   </Pressable>
                 );
@@ -938,6 +1114,23 @@ export const UsersScreen: React.FC = () => {
                 </View>
                 <View style={styles.credDivider} />
 
+                {credentialsModal.user.department ? (
+                  <>
+                    <View style={styles.credRow}>
+                      <Text style={[styles.credKey, { color: colors.textSecondary }]}>Department:</Text>
+                      <Text
+                        style={[
+                          styles.credValHighlight,
+                          { color: getDepartmentMeta(credentialsModal.user.department)?.color || colors.primary },
+                        ]}
+                      >
+                        {getDepartmentMeta(credentialsModal.user.department)?.label || credentialsModal.user.department}
+                      </Text>
+                    </View>
+                    <View style={styles.credDivider} />
+                  </>
+                ) : null}
+
                 <View style={styles.credRow}>
                   <Text style={[styles.credKey, { color: colors.textSecondary }]}>Login Email:</Text>
                   <Text style={[styles.credVal, { color: colors.text }]}>{credentialsModal.user.email}</Text>
@@ -1053,6 +1246,115 @@ export const UsersScreen: React.FC = () => {
                 style={{ flex: 1.5 }}
               />
             </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* =========================================================================
+          CHANGE / ASSIGN DEPARTMENT MODAL
+          ========================================================================= */}
+      <Modal
+        visible={deptModal.visible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setDeptModal({ visible: false, user: null })}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalContent, { backgroundColor: colors.surface }]}>
+            <View style={styles.modalHeader}>
+              <View>
+                <Text style={[styles.modalTitle, { color: colors.text }]}>Assign Department</Text>
+                <Text style={[styles.modalSubtitle, { color: colors.textSecondary }]}>
+                  {deptModal.user?.name} (#{deptModal.user?.id}) • {deptModal.user?.role?.toUpperCase()}
+                </Text>
+              </View>
+              <Pressable
+                onPress={() => setDeptModal({ visible: false, user: null })}
+                hitSlop={8}
+                style={[styles.closeModalBtn, { backgroundColor: colors.surfaceSubtle }]}
+              >
+                <Ionicons name="close" size={20} color={colors.text} />
+              </Pressable>
+            </View>
+
+            <Text style={[styles.inputLabel, { color: colors.text, marginBottom: 10 }]}>
+              Choose Department:
+            </Text>
+
+            <View style={styles.deptModalGrid}>
+              {DEPARTMENTS.map((dept) => {
+                const isCurrent = (deptModal.user?.department || '').toLowerCase().replace(/[^a-z]/g, '') === dept.id;
+                return (
+                  <Pressable
+                    key={dept.id}
+                    onPress={() => {
+                      if (!deptModal.user) return;
+                      departmentMutation.mutate({
+                        id: deptModal.user.id,
+                        department: dept.id,
+                      });
+                    }}
+                    style={[
+                      styles.deptModalGridItem,
+                      {
+                        backgroundColor: isCurrent ? dept.bg : colors.surfaceSubtle,
+                        borderColor: isCurrent ? dept.color : colors.border,
+                      },
+                    ]}
+                  >
+                    <Ionicons
+                      name={dept.icon as any}
+                      size={18}
+                      color={isCurrent ? dept.color : colors.text}
+                    />
+                    <Text
+                      style={[
+                        styles.deptModalGridLabel,
+                        {
+                          color: isCurrent ? dept.color : colors.text,
+                          fontWeight: isCurrent ? '700' : '600',
+                        },
+                      ]}
+                    >
+                      {dept.label}
+                    </Text>
+                    {isCurrent && (
+                      <Ionicons name="checkmark-circle" size={18} color={dept.color} style={{ marginLeft: 'auto' }} />
+                    )}
+                  </Pressable>
+                );
+              })}
+
+              {/* Clear / Unassigned Option */}
+              <Pressable
+                onPress={() => {
+                  if (!deptModal.user) return;
+                  departmentMutation.mutate({
+                    id: deptModal.user.id,
+                    department: null,
+                  });
+                }}
+                style={[
+                  styles.deptModalGridItem,
+                  {
+                    backgroundColor: colors.surfaceSubtle,
+                    borderColor: colors.border,
+                  },
+                ]}
+              >
+                <Ionicons name="close-circle-outline" size={18} color={colors.textSecondary} />
+                <Text style={[styles.deptModalGridLabel, { color: colors.textSecondary }]}>
+                  None / Unassigned
+                </Text>
+              </Pressable>
+            </View>
+
+            <Button
+              label="Cancel"
+              variant="outline"
+              onPress={() => setDeptModal({ visible: false, user: null })}
+              style={{ marginTop: 14 }}
+            />
           </View>
         </View>
       </Modal>
@@ -1203,6 +1505,33 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: '700',
   },
+  deptBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingVertical: 1.5,
+    paddingHorizontal: 7,
+    borderRadius: 6,
+    borderWidth: 1,
+  },
+  deptBadgeText: {
+    fontSize: 10,
+    fontWeight: '700',
+  },
+  setDeptBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    paddingVertical: 1.5,
+    paddingHorizontal: 6,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+  },
+  setDeptBtnText: {
+    fontSize: 10,
+    fontWeight: '600',
+  },
   youBadge: {
     backgroundColor: '#E8ECFF',
     paddingVertical: 1,
@@ -1262,6 +1591,24 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
     marginLeft: 4,
+  },
+  cardActionsGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  changeDeptBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingVertical: 6,
+    paddingHorizontal: 8,
+    borderRadius: 8,
+    borderWidth: 1,
+  },
+  changeDeptText: {
+    fontSize: 11,
+    fontWeight: '600',
   },
   cardInfoRow: {
     flexDirection: 'row',
@@ -1376,6 +1723,49 @@ const styles = StyleSheet.create({
   },
   rolePickerLabel: {
     fontSize: 12,
+  },
+  deptHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  clearDeptText: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  deptPickerRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 7,
+    marginBottom: 16,
+  },
+  deptPickerItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    borderRadius: 8,
+    borderWidth: 1,
+  },
+  deptPickerLabel: {
+    fontSize: 12,
+  },
+  deptModalGrid: {
+    gap: 8,
+  },
+  deptModalGridItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: 10,
+    borderWidth: 1,
+  },
+  deptModalGridLabel: {
+    fontSize: 13,
   },
   passwordHeader: {
     flexDirection: 'row',
