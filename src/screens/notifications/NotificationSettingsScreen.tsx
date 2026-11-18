@@ -19,13 +19,95 @@ import { Card } from '../../components/Card';
 import { useToast } from '../../components/Toast';
 import { notificationsApi } from '../../api/endpoints';
 import { UserNotificationSettings } from '../../api/types';
-import { startRepeatingAlertSound, stopRepeatingAlertSound } from '../../utils/alertAudio';
+import {
+  startRepeatingAlertSound,
+  stopRepeatingAlertSound,
+  setDefaultAlarmTone,
+} from '../../utils/alertAudio';
 
-const ALARM_TONES = [
-  { id: 'alarm_siren', title: 'Industrial Siren Wail', desc: 'Continuous 800Hz-1400Hz oscillating factory siren (Default)' },
-  { id: 'industrial_beep', title: 'Rapid Warning Beeps', desc: 'Fast pulsating urgent alarms for loud warehouse floor' },
-  { id: 'chime_loud', title: 'High Urgency Chime', desc: 'Loud resonating attention chime with continuous echo' },
-  { id: 'radar_alert', title: 'Radar Ping Pulse', desc: 'Piercing sonar ping cadence with repeating interval' },
+interface AlarmToneOption {
+  id: string;
+  title: string;
+  desc: string;
+  badge: string;
+  badgeBg: string;
+  badgeColor: string;
+  icon: keyof typeof Ionicons.glyphMap;
+}
+
+const ALARM_TONES: AlarmToneOption[] = [
+  {
+    id: 'voice_hi',
+    title: 'Voice Alert (Hindi / Dhyan Dein)',
+    desc: 'Spoken alert: "Dhyan dein! Naya Purchase Order aaya hai, kripya check karein!"',
+    badge: 'VOICE ALERT',
+    badgeBg: 'rgba(139, 92, 246, 0.15)',
+    badgeColor: '#8B5CF6',
+    icon: 'mic',
+  },
+  {
+    id: 'voice_en',
+    title: 'Voice Alert (English Announcement)',
+    desc: 'Spoken alert: "Attention! New Purchase Order received! Please check your screen!"',
+    badge: 'VOICE ALERT',
+    badgeBg: 'rgba(139, 92, 246, 0.15)',
+    badgeColor: '#8B5CF6',
+    icon: 'volume-high',
+  },
+  {
+    id: 'voice_siren',
+    title: 'Siren + Voice Announcement Combo',
+    desc: 'Emergency factory siren burst followed by repeating spoken voice alert',
+    badge: 'SIREN + VOICE',
+    badgeBg: 'rgba(236, 72, 153, 0.15)',
+    badgeColor: '#EC4899',
+    icon: 'megaphone',
+  },
+  {
+    id: 'ringtone_phone',
+    title: 'Incoming Phone Call Ringtone',
+    desc: 'Loud classic phone/WhatsApp call ring cadence for immediate attention',
+    badge: 'RINGTONE',
+    badgeBg: 'rgba(16, 185, 129, 0.15)',
+    badgeColor: '#10B981',
+    icon: 'call',
+  },
+  {
+    id: 'alarm_siren',
+    title: 'Industrial Siren Wail',
+    desc: 'Continuous 800Hz-1400Hz oscillating factory siren (Default)',
+    badge: 'SIREN',
+    badgeBg: 'rgba(239, 68, 68, 0.15)',
+    badgeColor: '#EF4444',
+    icon: 'warning',
+  },
+  {
+    id: 'industrial_beep',
+    title: 'Rapid Warning Beeps',
+    desc: 'Fast pulsating urgent alarms for loud warehouse floor',
+    badge: 'ALARM',
+    badgeBg: 'rgba(245, 158, 11, 0.15)',
+    badgeColor: '#F59E0B',
+    icon: 'notifications',
+  },
+  {
+    id: 'chime_loud',
+    title: 'High Urgency Chime',
+    desc: 'Loud resonating attention chime with continuous echo',
+    badge: 'CHIME',
+    badgeBg: 'rgba(59, 130, 246, 0.15)',
+    badgeColor: '#3B82F6',
+    icon: 'musical-notes',
+  },
+  {
+    id: 'radar_alert',
+    title: 'Radar Ping Pulse',
+    desc: 'Piercing sonar ping cadence with repeating interval',
+    badge: 'RADAR',
+    badgeBg: 'rgba(99, 102, 241, 0.15)',
+    badgeColor: '#6366F1',
+    icon: 'radio',
+  },
 ];
 
 const DURATIONS = [
@@ -63,6 +145,9 @@ export const NotificationSettingsScreen: React.FC = () => {
         const res = await notificationsApi.getSettings();
         if (isMounted && res.settings) {
           setSettings(res.settings);
+          if (res.settings.alarmTone) {
+            setDefaultAlarmTone(res.settings.alarmTone);
+          }
         }
       } catch (err: any) {
         console.warn('[NotificationSettings] Error loading settings:', err.message);
@@ -80,6 +165,9 @@ export const NotificationSettingsScreen: React.FC = () => {
   const saveSettings = async (newSettings: Partial<UserNotificationSettings>) => {
     const updated = { ...settings, ...newSettings };
     setSettings(updated);
+    if (newSettings.alarmTone) {
+      setDefaultAlarmTone(newSettings.alarmTone);
+    }
     setIsSaving(true);
     try {
       await notificationsApi.updateSettings(updated);
@@ -91,7 +179,7 @@ export const NotificationSettingsScreen: React.FC = () => {
     }
   };
 
-  // Preview Alarm Sound
+  // Preview Alarm Sound / Voice / Ringtone
   const handleTogglePreviewTone = (toneId: string) => {
     if (previewingTone === toneId) {
       stopRepeatingAlertSound();
@@ -99,12 +187,21 @@ export const NotificationSettingsScreen: React.FC = () => {
     } else {
       stopRepeatingAlertSound();
       setPreviewingTone(toneId);
-      startRepeatingAlertSound();
-      showToast({ message: `Previewing ${toneId} (silences in 5s)...`, type: 'info' });
+      startRepeatingAlertSound(toneId, { isPreview: true, poNumber: 'PO-1042' });
+      const found = ALARM_TONES.find((t) => t.id === toneId);
+      showToast({
+        message: `Playing ${found?.title || toneId}... Tap Stop to silence`,
+        type: 'info',
+      });
       setTimeout(() => {
-        stopRepeatingAlertSound();
-        setPreviewingTone(null);
-      }, 5000);
+        setPreviewingTone((curr) => {
+          if (curr === toneId) {
+            stopRepeatingAlertSound();
+            return null;
+          }
+          return curr;
+        });
+      }, 7000);
     }
   };
 
@@ -266,20 +363,35 @@ export const NotificationSettingsScreen: React.FC = () => {
                   <View style={styles.radioOuter}>
                     {isSelected && <View style={styles.radioInner} />}
                   </View>
-                  <View style={{ flex: 1, marginLeft: 12 }}>
-                    <Text style={[styles.toneTitle, { color: isSelected ? '#2563EB' : colors.text }]}>
-                      {tone.title}
-                    </Text>
+                  <View style={[styles.toneIconCircle, { backgroundColor: tone.badgeBg }]}>
+                    <Ionicons name={tone.icon} size={15} color={tone.badgeColor} />
+                  </View>
+                  <View style={{ flex: 1, marginLeft: 10 }}>
+                    <View style={styles.toneTitleRow}>
+                      <Text style={[styles.toneTitle, { color: isSelected ? '#2563EB' : colors.text }]}>
+                        {tone.title}
+                      </Text>
+                      <View style={[styles.toneBadge, { backgroundColor: tone.badgeBg }]}>
+                        <Text style={[styles.toneBadgeText, { color: tone.badgeColor }]}>
+                          {tone.badge}
+                        </Text>
+                      </View>
+                    </View>
                     <Text style={[styles.toneDesc, { color: colors.textSecondary }]}>{tone.desc}</Text>
                   </View>
                   <TouchableOpacity
-                    style={[styles.previewBtn, { backgroundColor: isPlaying ? '#DC2626' : colors.surfaceSubtle }]}
+                    style={[
+                      styles.previewBtn,
+                      {
+                        backgroundColor: isPlaying ? '#DC2626' : isSelected ? '#2563EB' : colors.surfaceSubtle,
+                      },
+                    ]}
                     onPress={() => handleTogglePreviewTone(tone.id)}
                   >
                     <Ionicons
                       name={isPlaying ? 'stop' : 'play'}
                       size={14}
-                      color={isPlaying ? '#FFFFFF' : colors.primary}
+                      color={isPlaying || isSelected ? '#FFFFFF' : colors.primary}
                     />
                   </TouchableOpacity>
                 </TouchableOpacity>
@@ -524,6 +636,30 @@ const styles = StyleSheet.create({
     height: 10,
     borderRadius: 5,
     backgroundColor: '#2563EB',
+  },
+  toneIconCircle: {
+    width: 28,
+    height: 28,
+    borderRadius: 8,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginLeft: 10,
+  },
+  toneTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  toneBadge: {
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4,
+  },
+  toneBadgeText: {
+    fontSize: 9,
+    fontWeight: '800',
+    letterSpacing: 0.3,
   },
   toneTitle: {
     fontSize: 14,

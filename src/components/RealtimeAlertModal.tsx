@@ -17,7 +17,12 @@ import { RootStackParamList } from '../navigation/types';
 import { RealtimeScanNotification } from '../api/types';
 import { socketService } from '../services/socketService';
 import { notificationsApi } from '../api/endpoints';
-import { startRepeatingAlertSound, stopRepeatingAlertSound } from '../utils/alertAudio';
+import {
+  startRepeatingAlertSound,
+  stopRepeatingAlertSound,
+  getDefaultAlarmTone,
+  setDefaultAlarmTone,
+} from '../utils/alertAudio';
 import { useAuthStore } from '../store/authStore';
 
 export const RealtimeAlertModal: React.FC = () => {
@@ -90,6 +95,19 @@ export const RealtimeAlertModal: React.FC = () => {
     };
   }, [activeNotification, bellRotation, pulseRing1, pulseRing2, glowAnim]);
 
+  // Fetch user notification settings once mounted to sync preferred alarm tone
+  useEffect(() => {
+    if (!user) return;
+    notificationsApi
+      .getSettings()
+      .then((res) => {
+        if (res?.settings?.alarmTone) {
+          setDefaultAlarmTone(res.settings.alarmTone);
+        }
+      })
+      .catch(() => {});
+  }, [user]);
+
   // Connect socket and listen for real-time notifications & remote alarm stops
   useEffect(() => {
     if (!user) return;
@@ -136,8 +154,14 @@ export const RealtimeAlertModal: React.FC = () => {
         }).catch(() => {});
       }
 
-      // Start continuous loud siren audio & vibration
-      startRepeatingAlertSound();
+      // Start continuous loud siren / ringtone / voice alert & vibration
+      const toneToPlay =
+        (notif as any).alarmTone || getDefaultAlarmTone() || 'alarm_siren';
+      startRepeatingAlertSound(toneToPlay, {
+        poNumber: notif.poNumber || notif.billNumber,
+        supplierName: notif.supplierName,
+        scannerName: notif.scannerName,
+      });
     });
 
     // 2. Listen for remote stop signal (when another device or action stops alarm)
