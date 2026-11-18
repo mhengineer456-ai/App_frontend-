@@ -29,7 +29,16 @@ import { getErrorMessage } from '../../api/client';
 import { Button } from '../../components/Button';
 import { TextField } from '../../components/TextField';
 
-export const DEPARTMENTS = [
+export interface DepartmentMeta {
+  id: string;
+  label: string;
+  icon: string;
+  color: string;
+  bg: string;
+  isCustom?: boolean;
+}
+
+export const DEFAULT_DEPARTMENTS: DepartmentMeta[] = [
   { id: 'packing', label: 'Packing', icon: 'archive-outline', color: '#8B5CF6', bg: '#F3E8FF' },
   { id: 'stitching', label: 'Stitching', icon: 'shirt-outline', color: '#EC4899', bg: '#FCE7F3' },
   { id: 'overlock', label: 'Overlock', icon: 'infinite-outline', color: '#06B6D4', bg: '#CFFAFE' },
@@ -37,19 +46,37 @@ export const DEPARTMENTS = [
   { id: 'cutting', label: 'Cutting', icon: 'cut-outline', color: '#EF4444', bg: '#FEE2E2' },
   { id: 'kaagbutton', label: 'Kaaj Button', icon: 'disc-outline', color: '#10B981', bg: '#D1FAE5' },
   { id: 'washing', label: 'Washing', icon: 'water-outline', color: '#2563EB', bg: '#DBEAFE' },
-] as const;
+];
 
-export type DepartmentId = typeof DEPARTMENTS[number]['id'];
+export const getDepartmentMeta = (dept?: string | null): DepartmentMeta | null => {
+  if (!dept || !dept.trim()) return null;
+  const raw = dept.trim();
+  const normalized = raw.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const found = DEFAULT_DEPARTMENTS.find(
+    (d) => d.id === normalized || d.id === raw.toLowerCase() || d.label.toLowerCase() === raw.toLowerCase()
+  );
+  if (found) return found;
 
-export const getDepartmentMeta = (dept?: string | null) => {
-  if (!dept) return null;
-  const normalized = dept.toLowerCase().replace(/[^a-z]/g, '');
-  return DEPARTMENTS.find((d) => d.id === normalized || d.id === dept.toLowerCase()) || {
-    id: dept.toLowerCase(),
-    label: dept.charAt(0).toUpperCase() + dept.slice(1),
-    icon: 'briefcase-outline' as const,
-    color: '#6B7280',
-    bg: '#F3F4F6',
+  // Custom dynamically generated colors for manually added departments
+  const colors = [
+    { color: '#4F46E5', bg: '#EEF2FF' },
+    { color: '#059669', bg: '#D1FAE5' },
+    { color: '#D97706', bg: '#FEF3C7' },
+    { color: '#DB2777', bg: '#FCE7F3' },
+    { color: '#0284C7', bg: '#E0F2FE' },
+    { color: '#7C3AED', bg: '#EDE9FE' },
+  ];
+  let hash = 0;
+  for (let i = 0; i < raw.length; i++) hash = (hash + raw.charCodeAt(i)) % colors.length;
+  const picked = colors[hash];
+
+  return {
+    id: normalized || raw.toLowerCase(),
+    label: raw.charAt(0).toUpperCase() + raw.slice(1),
+    icon: 'business-outline',
+    color: picked.color,
+    bg: picked.bg,
+    isCustom: true,
   };
 };
 
@@ -85,6 +112,11 @@ export const UsersScreen: React.FC = () => {
   const [newPassword, setNewPassword] = useState('');
   const [newSecretKey, setNewSecretKey] = useState('');
 
+  // Custom Departments (Manually added by Admin)
+  const [customDepartments, setCustomDepartments] = useState<string[]>([]);
+  const [showManualDeptInput, setShowManualDeptInput] = useState(false);
+  const [customDeptInput, setCustomDeptInput] = useState('');
+
   // Department Change Modal State (for existing user)
   const [deptModal, setDeptModal] = useState<{
     visible: boolean;
@@ -93,6 +125,8 @@ export const UsersScreen: React.FC = () => {
     visible: false,
     user: null,
   });
+  const [showModalManualDeptInput, setShowModalManualDeptInput] = useState(false);
+  const [modalCustomDeptInput, setModalCustomDeptInput] = useState('');
 
   // Password Visibility Toggle per user
   const [visiblePasswords, setVisiblePasswords] = useState<Record<number, boolean>>({});
@@ -182,6 +216,64 @@ export const UsersScreen: React.FC = () => {
 
   const rawUsers = (data?.items && data.items.length > 0) ? data.items : fallbackUsers;
 
+  // Dynamically merged list of all departments (Default 7 + User Assigned + Manually Added)
+  const allDepartments = useMemo(() => {
+    const list: DepartmentMeta[] = [...DEFAULT_DEPARTMENTS];
+    const existingKeys = new Set(list.map((d) => d.label.toLowerCase()));
+
+    const userDepts = rawUsers
+      .map((u) => u.department)
+      .filter((d): d is string => !!d && d.trim().length > 0);
+
+    const merged = [...customDepartments, ...userDepts];
+    merged.forEach((name) => {
+      const clean = name.trim();
+      const lower = clean.toLowerCase();
+      if (!existingKeys.has(lower)) {
+        existingKeys.add(lower);
+        const meta = getDepartmentMeta(clean);
+        if (meta) list.push(meta);
+      }
+    });
+
+    return list;
+  }, [rawUsers, customDepartments]);
+
+  const handleAddCustomDepartment = () => {
+    const trimmed = customDeptInput.trim();
+    if (!trimmed) {
+      showToast({ message: 'Please enter department name', type: 'error' });
+      return;
+    }
+    const cleanLabel = trimmed.charAt(0).toUpperCase() + trimmed.slice(1);
+    if (!customDepartments.some((d) => d.toLowerCase() === cleanLabel.toLowerCase())) {
+      setCustomDepartments((prev) => [...prev, cleanLabel]);
+    }
+    setNewDepartment(cleanLabel);
+    setCustomDeptInput('');
+    setShowManualDeptInput(false);
+    showToast({ message: `Department "${cleanLabel}" added & selected`, type: 'success' });
+  };
+
+  const handleAddModalCustomDepartment = () => {
+    if (!deptModal.user) return;
+    const trimmed = modalCustomDeptInput.trim();
+    if (!trimmed) {
+      showToast({ message: 'Please enter department name', type: 'error' });
+      return;
+    }
+    const cleanLabel = trimmed.charAt(0).toUpperCase() + trimmed.slice(1);
+    if (!customDepartments.some((d) => d.toLowerCase() === cleanLabel.toLowerCase())) {
+      setCustomDepartments((prev) => [...prev, cleanLabel]);
+    }
+    departmentMutation.mutate({
+      id: deptModal.user.id,
+      department: cleanLabel,
+    });
+    setModalCustomDeptInput('');
+    setShowModalManualDeptInput(false);
+  };
+
   // Filter & Search users
   const displayedUsers = useMemo(() => {
     return rawUsers.filter((u) => {
@@ -193,7 +285,8 @@ export const UsersScreen: React.FC = () => {
         } else {
           // Department filter
           const normalizedDept = (u.department || '').toLowerCase().replace(/[^a-z]/g, '');
-          if (normalizedDept !== selectedFilter.toLowerCase()) return false;
+          const targetDept = selectedFilter.toLowerCase().replace(/[^a-z]/g, '');
+          if (normalizedDept !== targetDept) return false;
         }
       }
       // Search query
@@ -512,18 +605,13 @@ export const UsersScreen: React.FC = () => {
           {[
             { id: 'all', label: `All (${rawUsers.length})` },
             { id: 'supervisor', label: `Supervisors (${supervisorCount})` },
-            { id: 'packing', label: 'Packing' },
-            { id: 'stitching', label: 'Stitching' },
-            { id: 'overlock', label: 'Overlock' },
-            { id: 'cutting', label: 'Cutting' },
-            { id: 'kaagbutton', label: 'Kaaj Button' },
-            { id: 'washing', label: 'Washing' },
-            { id: 'store', label: 'Store' },
+            ...allDepartments.map((d) => ({ id: d.label, label: d.label })),
             { id: 'gate', label: 'Gate' },
+            { id: 'store', label: 'Store' },
             { id: 'user', label: 'User' },
             { id: 'admin', label: 'Admin' },
           ].map((pill) => {
-            const isSelected = selectedFilter === pill.id;
+            const isSelected = selectedFilter.toLowerCase() === pill.id.toLowerCase();
             return (
               <Pressable
                 key={pill.id}
@@ -940,24 +1028,66 @@ export const UsersScreen: React.FC = () => {
               })}
             </View>
 
-            {/* Department Selection (packing, stitching, overlock, store, cutting, kaagbutton, washing) */}
+            {/* Department Selection (Horizontal Scroll Strip with + Add Manually) */}
             <View style={styles.deptHeaderRow}>
               <Text style={[styles.inputLabel, { color: colors.text, marginBottom: 0 }]}>
                 Select Department
               </Text>
-              {newDepartment ? (
-                <Pressable onPress={() => setNewDepartment(null)} hitSlop={6}>
-                  <Text style={[styles.clearDeptText, { color: colors.primary }]}>Clear</Text>
+              <View style={styles.deptHeaderActions}>
+                <Pressable
+                  onPress={() => setShowManualDeptInput((prev) => !prev)}
+                  hitSlop={6}
+                >
+                  <Text style={[styles.manualDeptToggleText, { color: colors.primary }]}>
+                    {showManualDeptInput ? 'Hide' : '+ Add Manually'}
+                  </Text>
                 </Pressable>
-              ) : null}
+                {newDepartment ? (
+                  <Pressable onPress={() => setNewDepartment(null)} hitSlop={6}>
+                    <Text style={[styles.clearDeptText, { color: colors.textSecondary }]}>Clear</Text>
+                  </Pressable>
+                ) : null}
+              </View>
             </View>
-            <View style={styles.deptPickerRow}>
-              {DEPARTMENTS.map((dept) => {
-                const isSelected = newDepartment === dept.id;
+
+            {/* Manual Department Input Form */}
+            {showManualDeptInput && (
+              <View style={[styles.manualInputCard, { backgroundColor: colors.surfaceSubtle, borderColor: colors.border }]}>
+                <TextInput
+                  placeholder="Enter department name (e.g., Finishing)..."
+                  placeholderTextColor={colors.textSecondary}
+                  value={customDeptInput}
+                  onChangeText={setCustomDeptInput}
+                  style={[styles.manualDeptInput, { color: colors.text }]}
+                  returnKeyType="done"
+                  onSubmitEditing={handleAddCustomDepartment}
+                />
+                <Pressable
+                  onPress={handleAddCustomDepartment}
+                  style={[styles.manualDeptAddBtn, { backgroundColor: colors.primary }]}
+                  hitSlop={6}
+                >
+                  <Ionicons name="add" size={16} color="#FFFFFF" />
+                  <Text style={styles.manualDeptAddBtnText}>Add</Text>
+                </Pressable>
+              </View>
+            )}
+
+            {/* Horizontal Scrollable Department Chips */}
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.deptScrollContainer}
+              style={styles.deptScrollView}
+            >
+              {allDepartments.map((dept) => {
+                const isSelected =
+                  (newDepartment && newDepartment.toLowerCase() === dept.id.toLowerCase()) ||
+                  (newDepartment && newDepartment.toLowerCase() === dept.label.toLowerCase());
                 return (
                   <Pressable
                     key={dept.id}
-                    onPress={() => setNewDepartment(isSelected ? null : dept.id)}
+                    onPress={() => setNewDepartment(isSelected ? null : dept.label)}
                     style={[
                       styles.deptPickerItem,
                       {
@@ -985,7 +1115,17 @@ export const UsersScreen: React.FC = () => {
                   </Pressable>
                 );
               })}
-            </View>
+
+              {/* Add Custom Dept Pill Button */}
+              <Pressable
+                onPress={() => setShowManualDeptInput(true)}
+                style={[styles.addDeptPlusChip, { borderColor: colors.primary, backgroundColor: `${colors.primary}12` }]}
+                hitSlop={6}
+              >
+                <Ionicons name="add" size={14} color={colors.primary} />
+                <Text style={[styles.addDeptPlusText, { color: colors.primary }]}>+ Add New</Text>
+              </Pressable>
+            </ScrollView>
 
             {/* Name Input */}
             <TextField
@@ -1277,77 +1417,115 @@ export const UsersScreen: React.FC = () => {
               </Pressable>
             </View>
 
-            <Text style={[styles.inputLabel, { color: colors.text, marginBottom: 10 }]}>
-              Choose Department:
-            </Text>
-
-            <View style={styles.deptModalGrid}>
-              {DEPARTMENTS.map((dept) => {
-                const isCurrent = (deptModal.user?.department || '').toLowerCase().replace(/[^a-z]/g, '') === dept.id;
-                return (
-                  <Pressable
-                    key={dept.id}
-                    onPress={() => {
-                      if (!deptModal.user) return;
-                      departmentMutation.mutate({
-                        id: deptModal.user.id,
-                        department: dept.id,
-                      });
-                    }}
-                    style={[
-                      styles.deptModalGridItem,
-                      {
-                        backgroundColor: isCurrent ? dept.bg : colors.surfaceSubtle,
-                        borderColor: isCurrent ? dept.color : colors.border,
-                      },
-                    ]}
-                  >
-                    <Ionicons
-                      name={dept.icon as any}
-                      size={18}
-                      color={isCurrent ? dept.color : colors.text}
-                    />
-                    <Text
-                      style={[
-                        styles.deptModalGridLabel,
-                        {
-                          color: isCurrent ? dept.color : colors.text,
-                          fontWeight: isCurrent ? '700' : '600',
-                        },
-                      ]}
-                    >
-                      {dept.label}
-                    </Text>
-                    {isCurrent && (
-                      <Ionicons name="checkmark-circle" size={18} color={dept.color} style={{ marginLeft: 'auto' }} />
-                    )}
-                  </Pressable>
-                );
-              })}
-
-              {/* Clear / Unassigned Option */}
+            <View style={styles.deptHeaderRow}>
+              <Text style={[styles.inputLabel, { color: colors.text, marginBottom: 0 }]}>
+                Choose Department:
+              </Text>
               <Pressable
-                onPress={() => {
-                  if (!deptModal.user) return;
-                  departmentMutation.mutate({
-                    id: deptModal.user.id,
-                    department: null,
-                  });
-                }}
-                style={[
-                  styles.deptModalGridItem,
-                  {
-                    backgroundColor: colors.surfaceSubtle,
-                    borderColor: colors.border,
-                  },
-                ]}
+                onPress={() => setShowModalManualDeptInput((prev) => !prev)}
+                hitSlop={6}
               >
-                <Ionicons name="close-circle-outline" size={18} color={colors.textSecondary} />
-                <Text style={[styles.deptModalGridLabel, { color: colors.textSecondary }]}>
-                  None / Unassigned
+                <Text style={[styles.manualDeptToggleText, { color: colors.primary }]}>
+                  {showModalManualDeptInput ? 'Hide' : '+ Add Manually'}
                 </Text>
               </Pressable>
             </View>
+
+            {/* Manual Add inside Dept Modal */}
+            {showModalManualDeptInput && (
+              <View style={[styles.manualInputCard, { backgroundColor: colors.surfaceSubtle, borderColor: colors.border, marginBottom: 12 }]}>
+                <TextInput
+                  placeholder="Enter custom department (e.g. Finishing)..."
+                  placeholderTextColor={colors.textSecondary}
+                  value={modalCustomDeptInput}
+                  onChangeText={setModalCustomDeptInput}
+                  style={[styles.manualDeptInput, { color: colors.text }]}
+                  returnKeyType="done"
+                  onSubmitEditing={handleAddModalCustomDepartment}
+                />
+                <Pressable
+                  onPress={handleAddModalCustomDepartment}
+                  style={[styles.manualDeptAddBtn, { backgroundColor: colors.primary }]}
+                  hitSlop={6}
+                >
+                  <Ionicons name="checkmark" size={16} color="#FFFFFF" />
+                  <Text style={styles.manualDeptAddBtnText}>Save</Text>
+                </Pressable>
+              </View>
+            )}
+
+            <ScrollView style={{ maxHeight: 300 }} showsVerticalScrollIndicator={false}>
+              <View style={styles.deptModalGrid}>
+                {allDepartments.map((dept) => {
+                  const currentDept = (deptModal.user?.department || '').toLowerCase().trim();
+                  const isCurrent =
+                    currentDept === dept.id.toLowerCase() ||
+                    currentDept === dept.label.toLowerCase();
+                  return (
+                    <Pressable
+                      key={dept.id}
+                      onPress={() => {
+                        if (!deptModal.user) return;
+                        departmentMutation.mutate({
+                          id: deptModal.user.id,
+                          department: dept.label,
+                        });
+                      }}
+                      style={[
+                        styles.deptModalGridItem,
+                        {
+                          backgroundColor: isCurrent ? dept.bg : colors.surfaceSubtle,
+                          borderColor: isCurrent ? dept.color : colors.border,
+                        },
+                      ]}
+                    >
+                      <Ionicons
+                        name={dept.icon as any}
+                        size={18}
+                        color={isCurrent ? dept.color : colors.text}
+                      />
+                      <Text
+                        style={[
+                          styles.deptModalGridLabel,
+                          {
+                            color: isCurrent ? dept.color : colors.text,
+                            fontWeight: isCurrent ? '700' : '600',
+                          },
+                        ]}
+                      >
+                        {dept.label}
+                      </Text>
+                      {isCurrent && (
+                        <Ionicons name="checkmark-circle" size={18} color={dept.color} style={{ marginLeft: 'auto' }} />
+                      )}
+                    </Pressable>
+                  );
+                })}
+
+                {/* Clear / Unassigned Option */}
+                <Pressable
+                  onPress={() => {
+                    if (!deptModal.user) return;
+                    departmentMutation.mutate({
+                      id: deptModal.user.id,
+                      department: null,
+                    });
+                  }}
+                  style={[
+                    styles.deptModalGridItem,
+                    {
+                      backgroundColor: colors.surfaceSubtle,
+                      borderColor: colors.border,
+                    },
+                  ]}
+                >
+                  <Ionicons name="close-circle-outline" size={18} color={colors.textSecondary} />
+                  <Text style={[styles.deptModalGridLabel, { color: colors.textSecondary }]}>
+                    None / Unassigned
+                  </Text>
+                </Pressable>
+              </View>
+            </ScrollView>
 
             <Button
               label="Cancel"
@@ -1730,15 +1908,55 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 8,
   },
+  deptHeaderActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  manualDeptToggleText: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
   clearDeptText: {
     fontSize: 12,
     fontWeight: '600',
   },
-  deptPickerRow: {
+  manualInputCard: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 7,
+    alignItems: 'center',
+    gap: 8,
+    padding: 6,
+    paddingHorizontal: 10,
+    borderRadius: 10,
+    borderWidth: 1,
+    marginBottom: 10,
+  },
+  manualDeptInput: {
+    flex: 1,
+    fontSize: 13,
+    paddingVertical: 4,
+  },
+  manualDeptAddBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    borderRadius: 8,
+  },
+  manualDeptAddBtnText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  deptScrollView: {
     marginBottom: 16,
+  },
+  deptScrollContainer: {
+    flexDirection: 'row',
+    gap: 8,
+    paddingVertical: 2,
+    paddingRight: 16,
   },
   deptPickerItem: {
     flexDirection: 'row',
@@ -1751,6 +1969,20 @@ const styles = StyleSheet.create({
   },
   deptPickerLabel: {
     fontSize: 12,
+  },
+  addDeptPlusChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+  },
+  addDeptPlusText: {
+    fontSize: 12,
+    fontWeight: '700',
   },
   deptModalGrid: {
     gap: 8,
