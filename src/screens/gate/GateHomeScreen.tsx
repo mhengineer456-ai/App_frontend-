@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -23,6 +24,7 @@ import { useToast } from '../../components/Toast';
 import { GateEntryRecord } from '../../api/types';
 import { socketService } from '../../services/socketService';
 import { DeliveryReceiptTicks } from '../../components/DeliveryReceiptTicks';
+import { generateScansReportHtml, downloadPdfReport } from '../../utils/pdfExport';
 
 type GateFilterTab = 'all' | 'pending' | 'done' | 'issues';
 
@@ -262,6 +264,49 @@ export const GateHomeScreen: React.FC = () => {
     }
   }, [activeFilter, liveRecords, pendingRecords, doneRecords, issueRecords]);
 
+  const [isExporting, setIsExporting] = useState<boolean>(false);
+
+  const handleExportPDF = async () => {
+    setIsExporting(true);
+    showToast({ message: 'Compiling Gate Inward PDF report...', type: 'info' });
+    try {
+      const recordsToExport = filteredRecords.length > 0 ? filteredRecords : liveRecords;
+      const html = generateScansReportHtml(recordsToExport, {
+        title: 'GATE INWARD & ENTRY AUDIT REPORT',
+        subtitle: 'Complete official log of all materials scanned and registered at Factory Gate',
+        generatedBy: `${user?.name || 'Gate Officer'} (${user?.role || 'gate'})`,
+      });
+      await downloadPdfReport(html, `Gate_Inward_Report_${Date.now()}`);
+      showToast({ message: 'Gate Inward PDF ready to view & save', type: 'success' });
+    } catch (err: any) {
+      Alert.alert('Export Error', err.message || 'Unable to generate PDF report');
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  const handleExportPress = () => {
+    const count = (filteredRecords.length > 0 ? filteredRecords : liveRecords).length;
+    Alert.alert(
+      'Export Gate Inward Report',
+      `Download complete details for all ${count} gate lots:`,
+      [
+        {
+          text: '📄 Download PDF (Complete Details)',
+          onPress: handleExportPDF,
+        },
+        {
+          text: '📊 Export CSV Spreadsheet',
+          onPress: exportAllScansReport,
+        },
+        {
+          text: 'Cancel',
+          style: 'cancel',
+        },
+      ]
+    );
+  };
+
   const handleNotifySupervisorAgain = (poNumber: string, supervisor: string) => {
     showToast({
       message: `Push alert sent to ${supervisor} for ${poNumber}!`,
@@ -339,10 +384,15 @@ export const GateHomeScreen: React.FC = () => {
 
           <Pressable
             style={[styles.quickToolBtn, { backgroundColor: colors.surfaceSubtle, borderColor: colors.border }]}
-            onPress={exportAllScansReport}
+            onPress={handleExportPress}
+            disabled={isExporting}
           >
-            <Ionicons name="share-outline" size={14} color={colors.primary} />
-            <Text style={[styles.quickToolText, { color: colors.text }]}>Export CSV</Text>
+            {isExporting ? (
+              <ActivityIndicator size="small" color={colors.primary} />
+            ) : (
+              <Ionicons name="document-text-outline" size={14} color={colors.primary} />
+            )}
+            <Text style={[styles.quickToolText, { color: colors.text }]}>Export PDF</Text>
           </Pressable>
         </View>
       </View>

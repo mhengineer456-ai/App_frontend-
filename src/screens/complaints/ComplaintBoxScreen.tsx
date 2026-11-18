@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   Modal,
   Pressable,
@@ -19,6 +20,7 @@ import { Button } from '../../components/Button';
 import { TextField } from '../../components/TextField';
 import { useToast } from '../../components/Toast';
 import { ComplaintItem } from '../../api/types';
+import { generateComplaintsReportHtml, downloadPdfReport } from '../../utils/pdfExport';
 
 const ISSUE_CATEGORIES = [
   'Supervisor Delay / No-show',
@@ -42,6 +44,7 @@ export const ComplaintBoxScreen: React.FC = () => {
 
   const [filterStatus, setFilterStatus] = useState<'all' | 'open' | 'in_review' | 'resolved'>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [isExporting, setIsExporting] = useState<boolean>(false);
 
   // Modal State
   const [modalVisible, setModalVisible] = useState(false);
@@ -59,6 +62,47 @@ export const ComplaintBoxScreen: React.FC = () => {
       c.reporterName.toLowerCase().includes(searchQuery.toLowerCase());
     return matchesFilter && matchesSearch;
   });
+
+  const handleExportPDF = async () => {
+    setIsExporting(true);
+    showToast({ message: 'Compiling Queries & Complaints PDF...', type: 'info' });
+    try {
+      const recordsToExport = filteredComplaints.length > 0 ? filteredComplaints : complaints;
+      const html = generateComplaintsReportHtml(recordsToExport, {
+        title: 'QUERIES & COMPLAINT BOX AUDIT LOG',
+        subtitle: 'Official record of material delays, quantity mismatches, and supervisor disputes',
+        generatedBy: `${user?.name || 'Staff'} (${user?.role || 'supervisor'})`,
+      });
+      await downloadPdfReport(html, `Complaint_Box_Audit_${Date.now()}`);
+      showToast({ message: 'Complaints PDF ready to view & save', type: 'success' });
+    } catch (err: any) {
+      Alert.alert('Export Error', err.message || 'Unable to generate PDF');
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  const handleExportPress = () => {
+    const count = (filteredComplaints.length > 0 ? filteredComplaints : complaints).length;
+    Alert.alert(
+      'Export Queries & Complaints',
+      `Download detailed audit log for ${count} queries:`,
+      [
+        {
+          text: '📄 Download PDF (Complete Details)',
+          onPress: handleExportPDF,
+        },
+        {
+          text: '📊 Export CSV Spreadsheet',
+          onPress: exportAllScansReport,
+        },
+        {
+          text: 'Cancel',
+          style: 'cancel',
+        },
+      ]
+    );
+  };
 
   const handleCreateComplaint = () => {
     if (!poNumberInput.trim()) {
@@ -141,11 +185,16 @@ export const ComplaintBoxScreen: React.FC = () => {
 
         <Pressable
           style={[styles.exportBtn, { borderColor: colors.border, backgroundColor: colors.surface }]}
-          onPress={exportAllScansReport}
+          onPress={handleExportPress}
+          disabled={isExporting}
           hitSlop={8}
         >
-          <Ionicons name="share-outline" size={18} color={colors.primary} />
-          <Text style={[styles.exportBtnText, { color: colors.primary }]}>Export</Text>
+          {isExporting ? (
+            <ActivityIndicator size="small" color={colors.primary} />
+          ) : (
+            <Ionicons name="document-text-outline" size={16} color={colors.primary} />
+          )}
+          <Text style={[styles.exportBtnText, { color: colors.primary }]}>Export PDF</Text>
         </Pressable>
       </View>
 

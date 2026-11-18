@@ -361,14 +361,14 @@ export const AdminScansScreen: React.FC = () => {
 
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Export all scans report"
+          accessibilityLabel="Export PDF report"
           onPress={exportAllScansReport}
           style={[
             styles.filterTriggerBtn,
             { backgroundColor: colors.surface, borderColor: colors.border },
           ]}
         >
-          <Ionicons name="share-outline" size={18} color={colors.primary} />
+          <Ionicons name="document-text-outline" size={18} color={colors.primary} />
         </Pressable>
       </View>
 

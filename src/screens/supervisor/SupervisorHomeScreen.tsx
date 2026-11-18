@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -20,9 +21,11 @@ import { useTrackingStore } from '../../store/trackingStore';
 import { materialsApi, scansApi } from '../../api/endpoints';
 import { Card } from '../../components/Card';
 import { Button } from '../../components/Button';
+import { useToast } from '../../components/Toast';
 import { GateEntryRecord } from '../../api/types';
 import { socketService } from '../../services/socketService';
 import { DeliveryReceiptTicks } from '../../components/DeliveryReceiptTicks';
+import { generateScansReportHtml, downloadPdfReport } from '../../utils/pdfExport';
 
 type SupFilterTab = 'pending' | 'done' | 'all';
 
@@ -32,8 +35,10 @@ export const SupervisorHomeScreen: React.FC = () => {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const user = useAuthStore((s) => s.user);
   const queryClient = useQueryClient();
+  const { showToast } = useToast();
 
   const [activeFilter, setActiveFilter] = useState<SupFilterTab>('pending');
+  const [isExporting, setIsExporting] = useState<boolean>(false);
 
   // Real-time Socket.IO listener for Supervisor screen
   useEffect(() => {
@@ -235,6 +240,47 @@ export const SupervisorHomeScreen: React.FC = () => {
     }
   }, [activeFilter, awaitingPickup, pickedToday, liveRecords]);
 
+  const handleExportPDF = async () => {
+    setIsExporting(true);
+    showToast({ message: 'Compiling PDF with complete PO details...', type: 'info' });
+    try {
+      const recordsToExport = displayedRecords.length > 0 ? displayedRecords : liveRecords;
+      const html = generateScansReportHtml(recordsToExport, {
+        title: 'SUPERVISOR INWARD & PICKUP AUDIT REPORT',
+        subtitle: 'Comprehensive record of all incoming POs, quantities, gate scans, and supervisor receipts',
+        generatedBy: `${user?.name || 'Supervisor'} (${user?.role || 'supervisor'})`,
+      });
+      await downloadPdfReport(html, `Supervisor_Inward_Report_${Date.now()}`);
+      showToast({ message: 'PDF report ready to view & save', type: 'success' });
+    } catch (err: any) {
+      Alert.alert('Export Error', err.message || 'Unable to generate PDF report');
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  const handleExportPress = () => {
+    const count = (displayedRecords.length > 0 ? displayedRecords : liveRecords).length;
+    Alert.alert(
+      'Export Inward Report',
+      `Download complete details for all ${count} inward lots:`,
+      [
+        {
+          text: '📄 Download PDF (Complete Details)',
+          onPress: handleExportPDF,
+        },
+        {
+          text: '📊 Export CSV Spreadsheet',
+          onPress: exportAllScansReport,
+        },
+        {
+          text: 'Cancel',
+          style: 'cancel',
+        },
+      ]
+    );
+  };
+
   return (
     <ScrollView
       style={[styles.container, { backgroundColor: colors.bg }]}
@@ -305,10 +351,15 @@ export const SupervisorHomeScreen: React.FC = () => {
 
           <Pressable
             style={[styles.quickToolBtn, { backgroundColor: colors.surfaceSubtle, borderColor: colors.border }]}
-            onPress={exportAllScansReport}
+            onPress={handleExportPress}
+            disabled={isExporting}
           >
-            <Ionicons name="share-outline" size={14} color={colors.primary} />
-            <Text style={[styles.quickToolText, { color: colors.text }]}>Export CSV</Text>
+            {isExporting ? (
+              <ActivityIndicator size="small" color={colors.primary} />
+            ) : (
+              <Ionicons name="document-text-outline" size={14} color={colors.primary} />
+            )}
+            <Text style={[styles.quickToolText, { color: colors.text }]}>Export PDF</Text>
           </Pressable>
         </View>
 

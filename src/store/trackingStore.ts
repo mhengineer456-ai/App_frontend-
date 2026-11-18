@@ -3,6 +3,10 @@ import { Share, Alert } from 'react-native';
 import { GateEntryRecord, ComplaintItem } from '../api/types';
 import { extractPoOrLotFromScan } from '../utils/formatters';
 import { notificationsApi } from '../api/endpoints';
+import {
+  generateScansReportHtml,
+  downloadPdfReport,
+} from '../utils/pdfExport';
 
 interface TrackingState {
   gateRecords: GateEntryRecord[];
@@ -615,48 +619,57 @@ export const useTrackingStore = create<TrackingState>((set, get) => ({
 
   exportAllScansReport: async () => {
     const records = get().gateRecords;
-    const complaints = get().complaints;
-
-    const headers = [
-      'Document Type',
-      'Identifier (PO / RGP)',
-      'Material Name',
-      'Quantity',
-      'Supervisor',
-      'Status',
-      'Gate Scanned At',
-      'Gate Officer',
-      'Supervisor Scanned At',
-      'Supervisor Name',
-      'Notes',
-    ];
-
-    const rows = records.map((r) => {
-      const idKey = r.rgpNumber || r.poNumber || r.lotNumber || '';
-      return [
-        r.docType || (r.rgpNumber ? 'RGP' : 'PO'),
-        idKey,
-        `"${(r.materialName || '').replace(/"/g, '""')}"`,
-        `"${(r.quantity || '').replace(/"/g, '""')}"`,
-        `"${(r.assignedSupervisorName || r.supervisorName || '').replace(/"/g, '""')}"`,
-        r.status,
-        r.gateScannedAt ? new Date(r.gateScannedAt).toLocaleString() : 'N/A',
-        `"${(r.gateOperatorName || '').replace(/"/g, '""')}"`,
-        r.supervisorScannedAt ? new Date(r.supervisorScannedAt).toLocaleString() : 'Pending',
-        `"${(r.supervisorName || '').replace(/"/g, '""')}"`,
-        `"${(r.notes || '').replace(/"/g, '""')}"`,
-      ].join(',');
-    });
-
-    const csvText = [headers.join(','), ...rows].join('\n');
 
     try {
-      await Share.share({
-        title: 'MaterialScan - Live Inward Report',
-        message: `MaterialScan - Production Inward Report\nTotal Records: ${records.length}\n\n${csvText}`,
+      const html = generateScansReportHtml(records, {
+        title: 'WAREHOUSE INWARD & PICKUP AUDIT REPORT',
+        subtitle: 'Complete list of all incoming POs, quantities, gate entries, and supervisor verifications',
       });
+      await downloadPdfReport(html, `Warehouse_Inward_Report_${Date.now()}`);
     } catch (err: any) {
-      Alert.alert('Export Failed', err.message || 'Unable to share report');
+      console.warn('[TrackingStore] PDF export fallback to CSV:', err.message);
+
+      const headers = [
+        'Document Type',
+        'Identifier (PO / RGP)',
+        'Material Name',
+        'Quantity',
+        'Supervisor',
+        'Status',
+        'Gate Scanned At',
+        'Gate Officer',
+        'Supervisor Scanned At',
+        'Supervisor Name',
+        'Notes',
+      ];
+
+      const rows = records.map((r) => {
+        const idKey = r.rgpNumber || r.poNumber || r.lotNumber || '';
+        return [
+          r.docType || (r.rgpNumber ? 'RGP' : 'PO'),
+          idKey,
+          `"${(r.materialName || '').replace(/"/g, '""')}"`,
+          `"${(r.quantity || '').replace(/"/g, '""')}"`,
+          `"${(r.assignedSupervisorName || r.supervisorName || '').replace(/"/g, '""')}"`,
+          r.status,
+          r.gateScannedAt ? new Date(r.gateScannedAt).toLocaleString() : 'N/A',
+          `"${(r.gateOperatorName || '').replace(/"/g, '""')}"`,
+          r.supervisorScannedAt ? new Date(r.supervisorScannedAt).toLocaleString() : 'Pending',
+          `"${(r.supervisorName || '').replace(/"/g, '""')}"`,
+          `"${(r.notes || '').replace(/"/g, '""')}"`,
+        ].join(',');
+      });
+
+      const csvText = [headers.join(','), ...rows].join('\n');
+
+      try {
+        await Share.share({
+          title: 'MaterialScan - Live Inward Report',
+          message: `MaterialScan - Production Inward Report\nTotal Records: ${records.length}\n\n${csvText}`,
+        });
+      } catch (shareErr: any) {
+        Alert.alert('Export Failed', shareErr.message || 'Unable to share report');
+      }
     }
   },
 }));
