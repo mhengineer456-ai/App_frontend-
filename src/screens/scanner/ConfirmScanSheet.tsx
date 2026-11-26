@@ -671,9 +671,13 @@ export const ConfirmScanSheet: React.FC = () => {
                   <Text style={[styles.orderDetailsTitle, { color: colors.text }]}>
                     {lookupResult?.docType === 'RGP'
                       ? (lookupResult?.isOldRgp ? 'Old RGP Details' : 'RGP Material Details')
-                      : lookupResult?.isOldPo
-                        ? 'Old Purchase Order Details'
-                        : 'PO Order Details'}
+                      : lookupResult?.subType === 'ZIP'
+                        ? (lookupResult?.isOldPo ? 'Zip PO Details (Archive)' : 'Zip Purchase Order Details')
+                        : lookupResult?.subType === 'DORI'
+                          ? (lookupResult?.isOldPo ? 'Doori PO Details (Archive)' : 'Doori Purchase Order Details')
+                          : lookupResult?.isOldPo
+                            ? 'Old Purchase Order Details'
+                            : 'PO Order Details'}
                   </Text>
                   {(lookupResult?.isOldPo || lookupResult?.isOldRgp) && (
                     <View style={{ backgroundColor: '#FEF3C7', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 }}>
@@ -870,12 +874,24 @@ export const ConfirmScanSheet: React.FC = () => {
                       style={[
                         styles.docTypePill,
                         {
-                          backgroundColor: lookupResult.docType === 'RGP' ? '#7C3AED' : '#2563EB',
+                          backgroundColor: lookupResult.docType === 'RGP'
+                            ? '#7C3AED'
+                            : lookupResult.subType === 'ZIP'
+                              ? '#D97706'
+                              : lookupResult.subType === 'DORI'
+                                ? '#0D9488'
+                                : '#2563EB',
                         },
                       ]}
                     >
                       <Text style={styles.docTypePillText}>
-                        {lookupResult.docType === 'RGP' ? '3-STAGE RGP' : '3-STAGE PO'}
+                        {lookupResult.docType === 'RGP'
+                          ? '3-STAGE RGP'
+                          : lookupResult.subType === 'ZIP'
+                            ? 'ZIP PO'
+                            : lookupResult.subType === 'DORI'
+                              ? 'DOORI PO'
+                              : '3-STAGE PO'}
                       </Text>
                     </View>
                     <Text style={[styles.stageHeaderTitle, { color: colors.text }]}>

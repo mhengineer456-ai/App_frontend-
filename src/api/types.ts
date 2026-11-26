@@ -144,6 +144,9 @@ export interface AdminScansResponse {
 export interface MaterialLookupResponse {
   exists: boolean;
   docType?: DocType;
+  subType?: string;
+  isZip?: boolean;
+  isDoori?: boolean;
   lotNumber?: string;
   materialName?: string;
   status?: ScanStatus | string;
