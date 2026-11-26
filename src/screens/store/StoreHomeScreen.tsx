@@ -24,6 +24,7 @@ import { GateEntryRecord } from '../../api/types';
 import { formatDateSafe } from '../../utils/formatters';
 import { socketService } from '../../services/socketService';
 import { DeliveryReceiptTicks } from '../../components/DeliveryReceiptTicks';
+import { NotificationBellButton } from '../../components/NotificationBellButton';
 
 type StoreFilterTab = 'awaiting' | 'in_store' | 'all';
 
@@ -297,6 +298,7 @@ export const StoreHomeScreen: React.FC = () => {
               color={isRefetching ? '#7C3AED' : colors.textSecondary}
             />
           </Pressable>
+          <NotificationBellButton />
         </View>
       </View>
 

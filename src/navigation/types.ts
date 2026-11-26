@@ -10,40 +10,46 @@ export type AuthStackParamList = {
 export type GateTabsParamList = {
   GateHomeTab: undefined;
   GateScanTab: undefined;
+  OrdersTab: undefined;
   ComplaintsTab: undefined;
-  AlertsTab: undefined;
+  AlertsTab?: undefined;
   ProfileTab: undefined;
 };
 
 export type SupervisorTabsParamList = {
   SupervisorHomeTab: undefined;
   SupervisorScanTab: undefined;
+  OrdersTab: undefined;
   ComplaintsTab: undefined;
-  AlertsTab: undefined;
+  AlertsTab?: undefined;
   ProfileTab: undefined;
 };
 
 export type StoreTabsParamList = {
   StoreHomeTab: undefined;
   StoreScanTab: undefined;
+  OrdersTab: undefined;
   ComplaintsTab: undefined;
-  AlertsTab: undefined;
+  AlertsTab?: undefined;
   ProfileTab: undefined;
 };
 
 export type UserTabsParamList = {
   HomeTab: undefined;
   ScanTab: undefined;
-  AlertsTab: undefined;
+  OrdersTab: undefined;
+  ComplaintsTab?: undefined;
+  AlertsTab?: undefined;
   ProfileTab: undefined;
 };
 
 export type AdminTabsParamList = {
   DashboardTab: undefined;
   ScansTab: undefined;
+  OrdersTab: undefined;
   ComplaintsTab: undefined;
   UsersTab: undefined;
-  AlertsTab: undefined;
+  AlertsTab?: undefined;
   ProfileTab: undefined;
 };
 
@@ -59,4 +65,5 @@ export type RootStackParamList = {
   LotDetail: { lotNumber: string };
   WorkflowTracker?: { poOrRgp?: string };
   NotificationSettings: undefined;
+  Alerts: undefined;
 };

@@ -204,11 +204,15 @@ export interface RgpSearchMatch {
 export interface POTrackingItem {
   id: string;
   docType: 'PO';
+  subType?: 'ZIP' | 'DORI' | 'PO';
   poNumber: string;
   lotNumber: string;
   vendor: string;
+  vendorName?: string;
   designName?: string;
   designCategory?: string;
+  supervisor?: string;
+  supervisorName?: string;
   date?: string;
   status: string;
   currentStage: 'GENERATED' | 'AT_GATE' | 'AT_STORE' | 'PARTIAL_RECEIVED' | 'CLOSED';
@@ -258,12 +262,16 @@ export interface RGPTrackingItem {
   id: string;
   docType: 'RGP';
   rgpNumber: string;
+  rgpNo?: string;
   lotNumber: string;
   vendor: string;
   purpose?: string;
   department?: string;
   vehicleNo?: string;
   date?: string;
+  createdAt?: string;
+  preparedBy?: string;
+  entries?: any[];
   expectedReturnDate?: string;
   isOldRgp?: boolean;
   status: string;

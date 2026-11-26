@@ -24,6 +24,7 @@ import { useToast } from '../../components/Toast';
 import { GateEntryRecord } from '../../api/types';
 import { socketService } from '../../services/socketService';
 import { DeliveryReceiptTicks } from '../../components/DeliveryReceiptTicks';
+import { NotificationBellButton } from '../../components/NotificationBellButton';
 import { generateScansReportHtml, downloadPdfReport } from '../../utils/pdfExport';
 
 type GateFilterTab = 'all' | 'pending' | 'done' | 'issues';
@@ -339,9 +340,12 @@ export const GateHomeScreen: React.FC = () => {
           </Text>
         </View>
 
-        <View style={[styles.roleChip, { backgroundColor: isDark ? 'rgba(5, 150, 105, 0.2)' : '#D1FAE5' }]}>
-          <Ionicons name="shield-checkmark" size={12} color="#059669" />
-          <Text style={styles.roleChipText}>Gate Security</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <View style={[styles.roleChip, { backgroundColor: isDark ? 'rgba(5, 150, 105, 0.2)' : '#D1FAE5' }]}>
+            <Ionicons name="shield-checkmark" size={12} color="#059669" />
+            <Text style={styles.roleChipText}>Gate Security</Text>
+          </View>
+          <NotificationBellButton />
         </View>
       </View>
 

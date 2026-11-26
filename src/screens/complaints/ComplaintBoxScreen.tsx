@@ -19,6 +19,7 @@ import { Card } from '../../components/Card';
 import { Button } from '../../components/Button';
 import { TextField } from '../../components/TextField';
 import { useToast } from '../../components/Toast';
+import { NotificationBellButton } from '../../components/NotificationBellButton';
 import { ComplaintItem } from '../../api/types';
 import { generateComplaintsReportHtml, downloadPdfReport } from '../../utils/pdfExport';
 
@@ -155,14 +156,18 @@ export const ComplaintBoxScreen: React.FC = () => {
           </Text>
         </View>
 
-        <Pressable
-          style={[styles.raiseBtn, { backgroundColor: colors.primary }]}
-          onPress={() => setModalVisible(true)}
-          hitSlop={8}
-        >
-          <Ionicons name="add" size={18} color="#FFFFFF" />
-          <Text style={styles.raiseBtnText}>Raise Query</Text>
-        </Pressable>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <Pressable
+            style={[styles.raiseBtn, { backgroundColor: colors.primary }]}
+            onPress={() => setModalVisible(true)}
+            hitSlop={8}
+          >
+            <Ionicons name="add" size={18} color="#FFFFFF" />
+            <Text style={styles.raiseBtnText}>Raise Query</Text>
+          </Pressable>
+
+          <NotificationBellButton />
+        </View>
       </View>
 
       {/* Search & Export Row */}

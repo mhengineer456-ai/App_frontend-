@@ -25,6 +25,7 @@ import { useToast } from '../../components/Toast';
 import { GateEntryRecord } from '../../api/types';
 import { socketService } from '../../services/socketService';
 import { DeliveryReceiptTicks } from '../../components/DeliveryReceiptTicks';
+import { NotificationBellButton } from '../../components/NotificationBellButton';
 import { generateScansReportHtml, downloadPdfReport } from '../../utils/pdfExport';
 
 type SupFilterTab = 'pending' | 'done' | 'all';
@@ -306,9 +307,12 @@ export const SupervisorHomeScreen: React.FC = () => {
           </Text>
         </View>
 
-        <View style={[styles.roleChip, { backgroundColor: isDark ? 'rgba(2, 132, 199, 0.2)' : '#E0F2FE' }]}>
-          <Ionicons name="construct" size={12} color="#0284C7" />
-          <Text style={styles.roleChipText}>Supervisor</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <View style={[styles.roleChip, { backgroundColor: isDark ? 'rgba(2, 132, 199, 0.2)' : '#E0F2FE' }]}>
+            <Ionicons name="construct" size={12} color="#0284C7" />
+            <Text style={styles.roleChipText}>Supervisor</Text>
+          </View>
+          <NotificationBellButton />
         </View>
       </View>
 

@@ -1,12 +1,12 @@
 import React from 'react';
+import { View } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Ionicons } from '@expo/vector-icons';
-import { useQuery } from '@tanstack/react-query';
 import { GateHomeScreen } from '../screens/gate/GateHomeScreen';
 import { ComplaintBoxScreen } from '../screens/complaints/ComplaintBoxScreen';
-import { AlertsScreen } from '../screens/notifications/AlertsScreen';
+import { PoOrdersScreen } from '../screens/orders/PoOrdersScreen';
 import { ProfileScreen } from '../screens/profile/ProfileScreen';
-import { notificationsApi } from '../api/endpoints';
+import { NotificationBellButton } from '../components/NotificationBellButton';
 import { useAppTheme } from '../theme';
 
 const Tab = createBottomTabNavigator();
@@ -14,14 +14,6 @@ const DummyScanView = () => null;
 
 export const GateTabs: React.FC = () => {
   const { colors, typography } = useAppTheme();
-
-  const { data: notificationsData } = useQuery({
-    queryKey: ['notifications'],
-    queryFn: () => notificationsApi.getNotifications(10),
-    refetchInterval: 15000,
-  });
-
-  const unreadCount = notificationsData?.unread || 0;
 
   return (
     <Tab.Navigator
@@ -38,6 +30,11 @@ export const GateTabs: React.FC = () => {
           fontSize: typography.fontSize.lg,
           fontFamily: typography.fontFamily.semiBold,
         },
+        headerRight: () => (
+          <View style={{ marginRight: 16 }}>
+            <NotificationBellButton />
+          </View>
+        ),
         tabBarStyle: {
           backgroundColor: colors.surface,
           borderTopColor: colors.border,
@@ -109,21 +106,14 @@ export const GateTabs: React.FC = () => {
       />
 
       <Tab.Screen
-        name="AlertsTab"
-        component={AlertsScreen}
+        name="OrdersTab"
+        component={PoOrdersScreen}
         options={{
-          headerTitle: 'Gate Alerts',
-          tabBarLabel: 'Alerts',
-          tabBarBadge: unreadCount > 0 ? unreadCount : undefined,
-          tabBarBadgeStyle: {
-            backgroundColor: '#F04438',
-            color: '#FFFFFF',
-            fontSize: 10,
-            lineHeight: 14,
-          },
+          headerShown: false,
+          tabBarLabel: 'Orders',
           tabBarIcon: ({ color, size, focused }) => (
             <Ionicons
-              name={focused ? 'notifications' : 'notifications-outline'}
+              name={focused ? 'receipt' : 'receipt-outline'}
               size={size}
               color={color}
             />
