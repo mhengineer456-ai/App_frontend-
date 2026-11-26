@@ -14,7 +14,7 @@ interface ThemeState {
 const THEME_KEY = 'materialscan_theme_mode';
 
 export const useThemeStore = create<ThemeState>((set) => ({
-  mode: 'system',
+  mode: 'light',
   systemColorScheme: Appearance.getColorScheme() === 'dark' ? 'dark' : 'light',
 
   setMode: async (mode: ThemeMode) => {
@@ -31,9 +31,11 @@ export const useThemeStore = create<ThemeState>((set) => ({
       const saved = await SecureStore.getItemAsync(THEME_KEY);
       if (saved === 'light' || saved === 'dark' || saved === 'system') {
         set({ mode: saved });
+      } else {
+        set({ mode: 'light' });
       }
     } catch {
-      // ignore
+      set({ mode: 'light' });
     }
 
     Appearance.addChangeListener(({ colorScheme }) => {

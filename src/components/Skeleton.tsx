@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { Animated, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
 import { useAppTheme } from '../theme';
+import { BubbleLoading } from './BubbleLoading';
 
 interface SkeletonProps {
   width?: number | string;
@@ -78,6 +79,15 @@ export const ScanItemSkeleton: React.FC = () => {
         <Skeleton width={100} height={14} />
         <Skeleton width={60} height={14} />
       </View>
+    </View>
+  );
+};
+
+export const DataLoadingState: React.FC<{ label?: string }> = ({ label = 'Loading data...' }) => {
+  const { colors } = useAppTheme();
+  return (
+    <View style={{ paddingVertical: 28, alignItems: 'center', justifyContent: 'center' }}>
+      <BubbleLoading size={40} color={colors.primary} label={label} />
     </View>
   );
 };

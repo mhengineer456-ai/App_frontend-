@@ -24,6 +24,7 @@ import {
   setDefaultAlarmTone,
 } from '../utils/alertAudio';
 import { useAuthStore } from '../store/authStore';
+import { BubbleLoading } from './BubbleLoading';
 
 export const RealtimeAlertModal: React.FC = () => {
   const user = useAuthStore((s) => s.user);
@@ -346,8 +347,8 @@ export const RealtimeAlertModal: React.FC = () => {
         {/* Top Emergency Bar */}
         <View style={styles.topEmergencyBar}>
           <View style={styles.liveIndicator}>
-            <View style={styles.redDot} />
-            <Text style={styles.liveText}>ALARM RINGING</Text>
+            <BubbleLoading size={16} color="#EF4444" />
+            <Text style={[styles.liveText, { marginLeft: 6 }]}>ALARM RINGING</Text>
           </View>
           <View style={styles.timerBadge}>
             <Ionicons name="time-outline" size={14} color="#F87171" />
@@ -390,6 +391,14 @@ export const RealtimeAlertModal: React.FC = () => {
                 <Ionicons name="notifications" size={54} color="#FFFFFF" />
               </Animated.View>
             </View>
+          </View>
+
+          {/* Animated Bubble Indicator during Alarm */}
+          <View style={{ alignItems: 'center', marginBottom: 12 }}>
+            <BubbleLoading
+              size={32}
+              color={isPoAlarm || isGateSource ? '#EF4444' : '#3B82F6'}
+            />
           </View>
 
           {/* Alarm Type Banner */}
@@ -500,7 +509,11 @@ export const RealtimeAlertModal: React.FC = () => {
               onPress={handleStopAlarm}
               disabled={isStopping}
             >
-              <Ionicons name="stop-circle" size={22} color="#FFFFFF" />
+              {isStopping ? (
+                <BubbleLoading size={20} color="#FFFFFF" />
+              ) : (
+                <Ionicons name="stop-circle" size={22} color="#FFFFFF" />
+              )}
               <Text style={styles.stopAlarmText}>
                 {isStopping ? 'STOPPING...' : 'STOP'}
               </Text>

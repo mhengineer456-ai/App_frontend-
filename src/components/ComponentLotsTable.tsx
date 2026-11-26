@@ -16,6 +16,7 @@ import { ComponentLotItem } from '../api/types';
 import { useAppTheme } from '../theme';
 import { EmptyState } from './EmptyState';
 import { Skeleton } from './Skeleton';
+import { BubbleLoading } from './BubbleLoading';
 
 interface ComponentLotsTableProps {
   searchQuery?: string;
@@ -45,8 +46,10 @@ export const ComponentLotsTable: React.FC<ComponentLotsTableProps> = ({ searchQu
   if (isLoading) {
     return (
       <View style={styles.loadingContainer}>
+        <View style={{ alignItems: 'center', paddingVertical: 14 }}>
+          <BubbleLoading size={36} color={colors.primary} label="Loading component lots..." />
+        </View>
         <Skeleton height={44} borderRadius={8} style={{ marginBottom: 12 }} />
-        <Skeleton height={56} borderRadius={8} style={{ marginBottom: 8 }} />
         <Skeleton height={56} borderRadius={8} style={{ marginBottom: 8 }} />
         <Skeleton height={56} borderRadius={8} style={{ marginBottom: 8 }} />
       </View>
