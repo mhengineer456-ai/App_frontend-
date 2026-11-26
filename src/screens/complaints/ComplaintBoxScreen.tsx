@@ -21,6 +21,7 @@ import { TextField } from '../../components/TextField';
 import { useToast } from '../../components/Toast';
 import { NotificationBellButton } from '../../components/NotificationBellButton';
 import { ComplaintItem } from '../../api/types';
+import { apiClient } from '../../api/client';
 import { generateComplaintsReportHtml, downloadPdfReport } from '../../utils/pdfExport';
 
 const ISSUE_CATEGORIES = [
@@ -105,7 +106,7 @@ export const ComplaintBoxScreen: React.FC = () => {
     );
   };
 
-  const handleCreateComplaint = () => {
+  const handleCreateComplaint = async () => {
     if (!poNumberInput.trim()) {
       Alert.alert('Required', 'Please enter a PO number.');
       return;
@@ -123,10 +124,18 @@ export const ComplaintBoxScreen: React.FC = () => {
       comment: commentInput,
     });
 
+    // Persist to backend and notify Admin
+    apiClient.post('/complaints', {
+      poNumber: poNumberInput.trim(),
+      supervisorName: supervisorNameInput.trim(),
+      issueCategory: selectedCategory,
+      comment: commentInput.trim(),
+    }).catch(() => {});
+
     setModalVisible(false);
     setCommentInput('');
     showToast({
-      message: `Query for ${poNumberInput.toUpperCase()} submitted to Complaint Box`,
+      message: `Query for ${poNumberInput.toUpperCase()} sent to Admin & Complaint Box`,
       type: 'success',
     });
   };

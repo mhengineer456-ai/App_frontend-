@@ -117,6 +117,10 @@ export const RealtimeAlertModal: React.FC = () => {
 
     // 1. Listen for new incoming alert notifications
     const unsubscribeNotif = socketService.onNotification((notif) => {
+      // Admin does NOT receive emergency alarms (only last-stage receipt & query box messages)
+      if (user?.role === 'admin') {
+        return;
+      }
       // Normal silent notifications do NOT trigger the emergency alarm siren
       if (notif.eventType === 'PO_GENERATED' && (notif as any).isEmergencyAlarm !== true) {
         return;
