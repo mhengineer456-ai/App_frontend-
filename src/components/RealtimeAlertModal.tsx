@@ -301,7 +301,25 @@ export const RealtimeAlertModal: React.FC = () => {
     (activeNotification as any).designName ||
     displayPoNumber.replace(/^(PO-|ZIP-|DORI-|DOORI-)/i, '') ||
     displayPoNumber;
-  const displayTime = activeNotification.receivedTime || new Date(activeNotification.timestamp).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true });
+  const rawTime = activeNotification.receivedTime || activeNotification.timestamp;
+  const displayTime = (() => {
+    if (!rawTime) return new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true });
+    // If already formatted like "3:02 pm", keep it; if ISO date string, format cleanly
+    if (/^\d{4}-\d{2}-\d{2}T/.test(String(rawTime))) {
+      const d = new Date(rawTime);
+      if (!isNaN(d.getTime())) {
+        return d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true });
+      }
+    }
+    return String(rawTime);
+  })();
+  const cleanMaterialDetails = (() => {
+    const raw = String(activeNotification.materialDetails || '').trim();
+    if (!raw || /^Amount:\s*₹/i.test(raw)) {
+      return `Lot No: ${displayLotNo} • Material Inward`;
+    }
+    return raw;
+  })();
 
   // Bell swing interpolation (-16deg to +16deg)
   const bellSpin = bellRotation.interpolate({
@@ -483,11 +501,11 @@ export const RealtimeAlertModal: React.FC = () => {
               </View>
             </View>
 
-            {activeNotification.materialDetails ? (
+            {cleanMaterialDetails ? (
               <View style={[styles.specItem, { width: '100%', marginTop: 2 }]}>
                 <Text style={styles.specLabel}>MATERIALS SUMMARY</Text>
                 <Text style={[styles.specValue, { fontSize: 12, color: '#E2E8F0' }]} numberOfLines={2}>
-                  {activeNotification.materialDetails}
+                  {cleanMaterialDetails}
                 </Text>
               </View>
             ) : null}

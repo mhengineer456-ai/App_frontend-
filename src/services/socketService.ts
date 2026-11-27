@@ -224,25 +224,30 @@ class SocketService {
         if (res.items?.length) {
           res.items.forEach((item: any) => {
             this.markDelivered(item.eventId, item.poNumber);
+            const resolvedLot = item.lotNo || item.lotNumber || (String(item.amount || '').startsWith('Lot ') ? String(item.amount).slice(4).trim() : item.poNumber);
+            const formattedTime = item.receivedAt
+              ? new Date(item.receivedAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true })
+              : undefined;
             this.notificationListeners.forEach((listener) =>
               listener({
                 eventId: item.eventId,
                 eventType: 'PO_ALARM',
                 billNumber: item.poNumber,
                 poNumber: item.poNumber,
+                lotNo: resolvedLot,
+                lotNumber: resolvedLot,
                 supplierName: item.supplierName || 'Supplier',
-                materialDetails: item.amount ? `Amount: ${item.amount}` : 'PO Materials',
-                amount: item.amount,
-                receivedTime: item.receivedAt,
+                materialDetails: item.materialDetails || `Lot No: ${resolvedLot}`,
+                receivedTime: formattedTime,
                 scannerName: 'PO System',
                 scanTime: item.receivedAt,
                 source: 'PO Generator',
                 title: '🚨 NEW PURCHASE ORDER RECEIVED!',
-                message: `PO Number: ${item.poNumber}\nSupplier: ${item.supplierName}\nAmount: ${item.amount}`,
+                message: `PO Number: ${item.poNumber}\nLot No: ${resolvedLot}\nSupplier: ${item.supplierName || 'Supplier'}`,
                 status: 'pending',
                 timestamp: item.receivedAt,
                 isEmergencyAlarm: true,
-              })
+              } as any)
             );
           });
         }
