@@ -362,15 +362,30 @@ export const PoOrdersScreen: React.FC = () => {
 
   return (
     <View style={[styles.container, { backgroundColor: colors.bg, paddingTop: insets.top }]}>
-      {/* Top Header Row with Title and Notification Bell */}
+      {/* Top Header Row with Back Button, Title and Notification Bell */}
       <View style={[styles.headerRow, { backgroundColor: colors.surface, borderBottomColor: colors.border }]}>
-        <View style={styles.headerLeft}>
-          <Text style={[styles.screenTitle, { color: colors.text, fontFamily: typography.fontFamily.bold }]}>
-            Orders & PO Registry
-          </Text>
-          <Text style={[styles.screenSubtitle, { color: colors.textSecondary }]}>
-            {filteredOrders.length} of {allOrders.length} orders tracked
-          </Text>
+        <View style={[styles.headerLeft, { flexDirection: 'row', alignItems: 'center', gap: 10 }]}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
+            onPress={() => {
+              if (navigation.canGoBack()) {
+                navigation.goBack();
+              }
+            }}
+            hitSlop={10}
+            style={[styles.refreshBtn, { backgroundColor: colors.surfaceSubtle, borderColor: colors.border }]}
+          >
+            <Ionicons name="arrow-back" size={18} color={colors.text} />
+          </Pressable>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.screenTitle, { color: colors.text, fontFamily: typography.fontFamily.bold }]}>
+              Orders & PO Registry
+            </Text>
+            <Text style={[styles.screenSubtitle, { color: colors.textSecondary }]}>
+              {filteredOrders.length} of {allOrders.length} orders tracked
+            </Text>
+          </View>
         </View>
 
         <View style={styles.headerRightActions}>

@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useNavigation } from '@react-navigation/native';
 import { useAppTheme } from '../../theme';
 import { useAuthStore } from '../../store/authStore';
 import { useTrackingStore } from '../../store/trackingStore';
@@ -35,6 +36,7 @@ const ISSUE_CATEGORIES = [
 
 export const ComplaintBoxScreen: React.FC = () => {
   const insets = useSafeAreaInsets();
+  const navigation = useNavigation<any>();
   const { colors, typography, borderRadius, isDark } = useAppTheme();
   const user = useAuthStore((s) => s.user);
   const { showToast } = useToast();
@@ -130,7 +132,7 @@ export const ComplaintBoxScreen: React.FC = () => {
       supervisorName: supervisorNameInput.trim(),
       issueCategory: selectedCategory,
       comment: commentInput.trim(),
-    }).catch(() => {});
+    }).catch(() => { });
 
     setModalVisible(false);
     setCommentInput('');
@@ -150,6 +152,29 @@ export const ComplaintBoxScreen: React.FC = () => {
     <View style={[styles.container, { backgroundColor: colors.bg, paddingTop: insets.top }]}>
       {/* Header */}
       <View style={[styles.header, { backgroundColor: colors.surface, borderBottomColor: colors.border }]}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
+          onPress={() => {
+            if (navigation.canGoBack()) {
+              navigation.goBack();
+            }
+          }}
+          hitSlop={10}
+          style={{
+            width: 34,
+            height: 34,
+            borderRadius: 9,
+            backgroundColor: colors.surfaceSubtle,
+            borderWidth: 1,
+            borderColor: colors.border,
+            alignItems: 'center',
+            justifyContent: 'center',
+            marginRight: 8,
+          }}
+        >
+          <Ionicons name="arrow-back" size={18} color={colors.text} />
+        </Pressable>
         <View style={styles.headerInfo}>
           <Text
             numberOfLines={1}

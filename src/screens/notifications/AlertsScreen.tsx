@@ -9,6 +9,7 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -152,6 +153,7 @@ export const AlertsScreen: React.FC = () => {
   const queryClient = useQueryClient();
   const { showToast } = useToast();
 
+  const insets = useSafeAreaInsets();
   const { data, isLoading, isError, error, refetch, isRefetching } = useQuery({
     queryKey: ['notifications'],
     queryFn: () => notificationsApi.getNotifications(50),
@@ -479,7 +481,48 @@ export const AlertsScreen: React.FC = () => {
   const hasNotifications = todayItems.length > 0 || earlierItems.length > 0;
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.bg }]}>
+    <View style={[styles.container, { backgroundColor: colors.bg, paddingTop: insets.top }]}>
+      {/* Top Header with Back Button */}
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 10,
+          paddingHorizontal: 14,
+          paddingVertical: 12,
+          backgroundColor: colors.surface,
+          borderBottomWidth: 1,
+          borderBottomColor: colors.border,
+        }}
+      >
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
+          onPress={() => (navigation.canGoBack() ? navigation.goBack() : null)}
+          hitSlop={10}
+          style={{
+            width: 36,
+            height: 36,
+            borderRadius: 10,
+            backgroundColor: colors.surfaceSubtle,
+            borderWidth: 1,
+            borderColor: colors.border,
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <Ionicons name="arrow-back" size={20} color={colors.text} />
+        </Pressable>
+        <View style={{ flex: 1 }}>
+          <Text style={{ fontSize: 17, fontWeight: '800', color: colors.text }}>
+            Notifications
+          </Text>
+          <Text style={{ fontSize: 12, color: colors.textSecondary }}>
+            {data?.unread ? `${data.unread} unread alerts` : 'All caught up'}
+          </Text>
+        </View>
+      </View>
+
       {/* Top action bar */}
       <View style={styles.topActionsRow}>
         <Text style={[styles.sectionCount, { color: colors.textSecondary }]}>
