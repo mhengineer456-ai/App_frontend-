@@ -283,6 +283,18 @@ export const notificationsApi = {
     return res.data;
   },
 
+  adminStopAlarm: async (payload: { poNumber?: string; clearPushTokens?: boolean }): Promise<{
+    ok: boolean;
+    poNumber: string;
+    stoppedAlarms: number;
+    clearedQueue: number;
+    clearedTokens: number;
+    message: string;
+  }> => {
+    const res = await apiClient.post('/notifications/alarm/admin-stop', payload);
+    return res.data;
+  },
+
   openAlarm: async (payload: { eventId?: string; poNumber?: string }): Promise<{ ok: boolean }> => {
     const res = await apiClient.post<{ ok: boolean }>('/notifications/alarm/open', payload);
     return res.data;
