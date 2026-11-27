@@ -295,7 +295,12 @@ export const RealtimeAlertModal: React.FC = () => {
 
   const displayPoNumber = activeNotification.poNumber || activeNotification.billNumber || 'PO-1025';
   const displaySupplier = activeNotification.supplierName || activeNotification.vendorName || 'ABC Traders';
-  const displayAmount = activeNotification.amount || '₹25,000';
+  const displayLotNo =
+    (activeNotification as any).lotNo ||
+    (activeNotification as any).lotNumber ||
+    (activeNotification as any).designName ||
+    displayPoNumber.replace(/^(PO-|ZIP-|DORI-|DOORI-)/i, '') ||
+    displayPoNumber;
   const displayTime = activeNotification.receivedTime || new Date(activeNotification.timestamp).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true });
 
   // Bell swing interpolation (-16deg to +16deg)
@@ -464,9 +469,9 @@ export const RealtimeAlertModal: React.FC = () => {
 
             <View style={styles.specGrid}>
               <View style={styles.specItem}>
-                <Text style={styles.specLabel}>PO AMOUNT</Text>
+                <Text style={styles.specLabel}>LOT NO</Text>
                 <Text style={[styles.specValue, { color: '#34D399', fontWeight: '900', fontSize: 16 }]} numberOfLines={1}>
-                  {displayAmount}
+                  {displayLotNo}
                 </Text>
               </View>
 
