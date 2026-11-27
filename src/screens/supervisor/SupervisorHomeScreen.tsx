@@ -149,7 +149,7 @@ export const SupervisorHomeScreen: React.FC = () => {
           if (!seenKeys.has(poKey) && !seenKeys.has(cleanDigits)) {
             seenKeys.add(poKey);
             seenKeys.add(cleanDigits);
-            const resolvedSup = lotSupervisorMap[cleanDigits] || lotSupervisorMap[poKey] || 'Sanjay';
+            const resolvedSup = po.supervisorName || po.supervisor || lotSupervisorMap[cleanDigits] || lotSupervisorMap[poKey] || '';
             list.push({
               id: `po-${po.id}`,
               docType: 'PO',
@@ -205,8 +205,18 @@ export const SupervisorHomeScreen: React.FC = () => {
       }
     }
 
+    // Filter strictly to the logged-in supervisor's own lots when role is supervisor
+    if (user?.role === 'supervisor' && user?.name) {
+      const myName = user.name.trim().toLowerCase();
+      return list.filter((item) => {
+        const sup = (item.assignedSupervisorName || '').trim().toLowerCase();
+        if (!sup) return false;
+        return sup === myName || sup.includes(myName) || myName.includes(sup);
+      });
+    }
+
     return list;
-  }, [gateRecords, trackingData, lotSupervisorMap]);
+  }, [gateRecords, trackingData, lotSupervisorMap, user]);
 
   const awaitingPickup = useMemo(
     () =>

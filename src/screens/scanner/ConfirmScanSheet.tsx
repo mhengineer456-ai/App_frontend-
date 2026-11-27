@@ -316,8 +316,25 @@ export const ConfirmScanSheet: React.FC = () => {
     }
   };
 
+  const lotAssignedSup = (lookupResult?.supervisor || '').trim();
+  const isSupervisorUser = user?.role === 'supervisor';
+  const isWrongSupervisor = Boolean(
+    isSupervisorUser &&
+    lotAssignedSup &&
+    user?.name &&
+    !lotAssignedSup.toLowerCase().includes(user.name.trim().toLowerCase()) &&
+    !user.name.trim().toLowerCase().includes(lotAssignedSup.toLowerCase())
+  );
+
   const handleSave = async () => {
     try {
+      if (isWrongSupervisor) {
+        Alert.alert(
+          'Lot Assigned to Another Supervisor',
+          `This lot (${cleanLotNumber}) belongs to Supervisor ${lotAssignedSup}, not you (${user?.name}). Only ${lotAssignedSup} can scan/receive this lot.`
+        );
+        return;
+      }
       if (!inspectorName.trim()) {
         showToast({
           message: 'Please enter your name before confirming',
@@ -759,6 +776,18 @@ export const ConfirmScanSheet: React.FC = () => {
                   {lookupResult?.expectedUnit || expectedUnit || 'PCS'}
                 </Text>
               </View>
+
+              {/* Assigned Supervisor Name (from cutting_header / PO) */}
+              {lookupResult?.supervisor ? (
+                <View style={styles.orderDetailRow}>
+                  <Text style={[styles.orderDetailLabel, { color: colors.textSecondary }]}>
+                    Assigned Supervisor:
+                  </Text>
+                  <Text style={[styles.orderDetailValue, { color: isWrongSupervisor ? '#DC2626' : '#059669', fontWeight: '800' }]}>
+                    {lookupResult.supervisor}
+                  </Text>
+                </View>
+              ) : null}
 
               {/* Requested By / Prepared By Name */}
               {lookupResult?.requestedBy ? (
@@ -1779,6 +1808,26 @@ export const ConfirmScanSheet: React.FC = () => {
                   />
                   <Text style={{ textAlign: 'center', fontSize: 12, color: colors.textSecondary }}>
                     Full material received. No further scans allowed for this closed order.
+                  </Text>
+                </View>
+              ) : isWrongSupervisor ? (
+                <View
+                  style={{
+                    backgroundColor: isDark ? 'rgba(220, 38, 38, 0.15)' : '#FEF2F2',
+                    borderColor: '#DC2626',
+                    borderWidth: 1,
+                    borderRadius: 12,
+                    padding: 14,
+                    gap: 6,
+                    alignItems: 'center',
+                  }}
+                >
+                  <Ionicons name="lock-closed" size={22} color="#DC2626" />
+                  <Text style={{ fontSize: 14, fontWeight: '800', color: '#DC2626', textAlign: 'center' }}>
+                    This lot is assigned to Supervisor {lotAssignedSup}
+                  </Text>
+                  <Text style={{ fontSize: 12, color: colors.textSecondary, textAlign: 'center' }}>
+                    Only {lotAssignedSup} can scan and receive this lot (You are logged in as {user?.name}).
                   </Text>
                 </View>
               ) : (

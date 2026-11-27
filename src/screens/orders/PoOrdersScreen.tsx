@@ -18,6 +18,7 @@ import { useQuery } from '@tanstack/react-query';
 import { scansApi } from '../../api/endpoints';
 import { POTrackingItem, RGPTrackingItem } from '../../api/types';
 import { useAppTheme } from '../../theme';
+import { useAuthStore } from '../../store/authStore';
 import { useToast } from '../../components/Toast';
 import { NotificationBellButton } from '../../components/NotificationBellButton';
 import { BubbleLoading } from '../../components/BubbleLoading';
@@ -63,6 +64,7 @@ const MONTH_NAMES = [
 export const PoOrdersScreen: React.FC = () => {
   const insets = useSafeAreaInsets();
   const { colors, typography, isDark } = useAppTheme();
+  const user = useAuthStore((s) => s.user);
   const navigation = useNavigation<any>();
   const { showToast } = useToast();
 
@@ -168,8 +170,18 @@ export const PoOrdersScreen: React.FC = () => {
       });
     }
 
+    // If logged in as a Supervisor, show ONLY lots assigned to that supervisor
+    if (user?.role === 'supervisor' && user?.name) {
+      const myName = user.name.trim().toLowerCase();
+      return list.filter((item) => {
+        const sup = (item.supervisor || '').trim().toLowerCase();
+        if (!sup) return false;
+        return sup === myName || sup.includes(myName) || myName.includes(sup);
+      });
+    }
+
     return list;
-  }, [trackingData]);
+  }, [trackingData, user]);
 
   // Compute Live Counts for Report Types Dropdown (matching image)
   const counts = useMemo(() => {
