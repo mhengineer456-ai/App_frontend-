@@ -7,6 +7,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -251,19 +252,36 @@ export const GateHomeScreen: React.FC = () => {
     [liveRecords]
   );
 
+  const [searchQuery, setSearchQuery] = useState('');
+
   const filteredRecords = useMemo(() => {
+    let base: (GateEntryRecord & { supplier?: string })[] = liveRecords;
     switch (activeFilter) {
       case 'pending':
-        return pendingRecords;
+        base = pendingRecords;
+        break;
       case 'done':
-        return doneRecords;
+        base = doneRecords;
+        break;
       case 'issues':
-        return issueRecords;
+        base = issueRecords;
+        break;
       case 'all':
       default:
-        return liveRecords;
+        base = liveRecords;
+        break;
     }
-  }, [activeFilter, liveRecords, pendingRecords, doneRecords, issueRecords]);
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return base;
+    return base.filter((r) =>
+      (r.poNumber || '').toLowerCase().includes(q) ||
+      (r.rgpNumber || '').toLowerCase().includes(q) ||
+      (r.lotNumber || '').toLowerCase().includes(q) ||
+      (r.materialName || '').toLowerCase().includes(q) ||
+      (r.supplier || '').toLowerCase().includes(q) ||
+      (r.assignedSupervisorName || '').toLowerCase().includes(q)
+    );
+  }, [activeFilter, liveRecords, pendingRecords, doneRecords, issueRecords, searchQuery]);
 
   const [isExporting, setIsExporting] = useState<boolean>(false);
 
@@ -331,6 +349,31 @@ export const GateHomeScreen: React.FC = () => {
     >
       {/* Sleek Top Header Bar */}
       <View style={styles.topHeaderRow}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
+          onPress={() => {
+            if (navigation.canGoBack()) {
+              navigation.goBack();
+            } else {
+              (navigation as any).navigate('ProfileTab');
+            }
+          }}
+          hitSlop={10}
+          style={{
+            width: 34,
+            height: 34,
+            borderRadius: 9,
+            backgroundColor: colors.surface,
+            borderWidth: 1,
+            borderColor: colors.border,
+            alignItems: 'center',
+            justifyContent: 'center',
+            marginRight: 10,
+          }}
+        >
+          <Ionicons name="arrow-back" size={18} color={colors.text} />
+        </Pressable>
         <View style={{ flex: 1 }}>
           <Text style={[styles.welcomeText, { color: colors.textSecondary }]}>
             {user?.name || 'Gate Officer'}
@@ -485,6 +528,42 @@ export const GateHomeScreen: React.FC = () => {
         <Text style={[styles.sectionCount, { color: colors.primary }]}>
           {loadingTracking && liveRecords.length === 0 ? 'Syncing...' : `${filteredRecords.length} of ${liveRecords.length}`}
         </Text>
+      </View>
+
+      {/* Search Bar to Search Bill / PO / Lot / Supplier */}
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 8,
+          backgroundColor: colors.surface,
+          borderWidth: 1,
+          borderColor: colors.border,
+          borderRadius: 10,
+          paddingHorizontal: 12,
+          paddingVertical: 8,
+          marginBottom: 10,
+        }}
+      >
+        <Ionicons name="search" size={17} color={colors.textSecondary} />
+        <TextInput
+          value={searchQuery}
+          onChangeText={setSearchQuery}
+          placeholder="Search bill, PO, Lot #, supplier, supervisor..."
+          placeholderTextColor={colors.textSecondary}
+          autoCapitalize="characters"
+          style={{
+            flex: 1,
+            fontSize: 13,
+            color: colors.text,
+            paddingVertical: 2,
+          }}
+        />
+        {searchQuery.length > 0 && (
+          <Pressable onPress={() => setSearchQuery('')} hitSlop={8}>
+            <Ionicons name="close-circle" size={18} color={colors.textSecondary} />
+          </Pressable>
+        )}
       </View>
 
       {/* Compact Filter Tabs */}
