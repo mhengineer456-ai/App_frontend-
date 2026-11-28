@@ -5,7 +5,7 @@ import { getStoredAccessToken, getStoredRefreshToken, setStoredTokens, notifyAut
 import { ApiErrorPayload, AuthResponse } from './types';
 
 export const PRODUCTION_URL = 'https://po-tracking-app.onrender.com';
-export const LATEST_PC_IP = 'http://192.168.1.50:3000';
+export const LATEST_PC_IP = PRODUCTION_URL;
 const CUSTOM_URL_KEY = 'materialscan_custom_server_url';
 
 export function resolveDefaultBaseUrl(): string {
@@ -69,17 +69,17 @@ SecureStore.getItemAsync(CUSTOM_URL_KEY)
   .then((saved) => {
     if (saved && saved.startsWith('http')) {
       const cleanSaved = saved.replace(/\/+$/, '');
-      // In production standalone build, upgrade any old local LAN IP to production Render backend
-      if (!__DEV__ && (cleanSaved.includes('192.168.') || cleanSaved.includes('10.0.2.2') || cleanSaved.includes('localhost'))) {
+      const isLocalIp =
+        cleanSaved.includes('192.168.') ||
+        cleanSaved.includes('10.0.2.2') ||
+        cleanSaved.includes('localhost') ||
+        cleanSaved.includes('127.0.0.1');
+      // In production standalone build OR when EXPO_PUBLIC_API_URL is set, upgrade any saved local LAN IP
+      if (isLocalIp && (!__DEV__ || process.env.EXPO_PUBLIC_API_URL)) {
         const prod = resolveDefaultBaseUrl();
         apiClient.defaults.baseURL = prod;
         SecureStore.setItemAsync(CUSTOM_URL_KEY, prod).catch(() => {});
-        console.log('[API] Upgraded local IP to production Render backend:', prod);
-      } else if (cleanSaved.includes('192.168.1.218') || cleanSaved.includes('192.168.1.177')) {
-        const fresh = resolveDefaultBaseUrl();
-        apiClient.defaults.baseURL = fresh;
-        SecureStore.setItemAsync(CUSTOM_URL_KEY, fresh).catch(() => {});
-        console.log('[API] Migrated stale saved IP to active host:', fresh);
+        console.log('[API] Upgraded local IP to active backend:', prod);
       } else {
         apiClient.defaults.baseURL = cleanSaved;
       }

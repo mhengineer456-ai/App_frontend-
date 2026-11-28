@@ -16,7 +16,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { RootStackParamList } from '../../navigation/types';
 import { notificationsApi } from '../../api/endpoints';
 import { NotificationItem } from '../../api/types';
-import { getActiveBaseUrl, setCustomBaseUrl, LATEST_PC_IP } from '../../api/client';
+import { getActiveBaseUrl, resetToLatestIp } from '../../api/client';
 import { useAuthStore } from '../../store/authStore';
 import { useTrackingStore } from '../../store/trackingStore';
 import { useAppTheme } from '../../theme';
@@ -589,14 +589,14 @@ export const AlertsScreen: React.FC = () => {
           </View>
           <Pressable
             onPress={() => {
-              setCustomBaseUrl(LATEST_PC_IP);
-              showToast({ message: `Target set to ${LATEST_PC_IP}`, type: 'info' });
+              const target = resetToLatestIp();
+              showToast({ message: `Target set to ${target}`, type: 'info' });
               refetch();
             }}
             hitSlop={8}
             style={{ paddingHorizontal: 8, paddingVertical: 5, borderRadius: 6, backgroundColor: '#D97706' }}
           >
-            <Text style={{ fontSize: 11, fontWeight: '700', color: '#FFFFFF' }}>Use Latest IP</Text>
+            <Text style={{ fontSize: 11, fontWeight: '700', color: '#FFFFFF' }}>Reconnect</Text>
           </Pressable>
           <Pressable onPress={() => refetch()} hitSlop={8} style={{ padding: 4 }}>
             <Ionicons name="refresh" size={16} color="#D97706" />
@@ -619,18 +619,18 @@ export const AlertsScreen: React.FC = () => {
                 Server Not Reached
               </Text>
               <Text style={{ fontSize: 12, color: colors.textSecondary, textAlign: 'center', lineHeight: 18 }}>
-                Cannot reach {getActiveBaseUrl()}. Ensure your PC backend is running and phone is on the same Wi-Fi.
+                Cannot reach {getActiveBaseUrl()}. Check your internet connection or reconnect to the active server.
               </Text>
               <Pressable
                 onPress={() => {
-                  setCustomBaseUrl(LATEST_PC_IP);
-                  showToast({ message: `Target set to ${LATEST_PC_IP}`, type: 'info' });
+                  const target = resetToLatestIp();
+                  showToast({ message: `Target set to ${target}`, type: 'info' });
                   refetch();
                 }}
                 style={{ backgroundColor: '#D97706', paddingHorizontal: 16, paddingVertical: 10, borderRadius: 8 }}
               >
                 <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 13 }}>
-                  Connect to Latest IP ({LATEST_PC_IP.replace('http://', '').replace(':3000', '')})
+                  Reconnect to Active Server
                 </Text>
               </Pressable>
               <Pressable onPress={() => refetch()} style={{ padding: 6 }}>

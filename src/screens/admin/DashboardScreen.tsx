@@ -29,7 +29,7 @@ import { Skeleton } from '../../components/Skeleton';
 import { formatTimeAgo, formatShortDate } from '../../utils/formatters';
 import { useTrackingStore } from '../../store/trackingStore';
 import { ScanStatus } from '../../api/types';
-import { getActiveBaseUrl, setCustomBaseUrl, LATEST_PC_IP } from '../../api/client';
+import { getActiveBaseUrl, resetToLatestIp } from '../../api/client';
 import { useNavigation } from '@react-navigation/native';
 import { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import { AdminTabsParamList } from '../../navigation/types';
@@ -245,13 +245,13 @@ export const DashboardScreen: React.FC = () => {
           </View>
           <Pressable
             onPress={() => {
-              setCustomBaseUrl(LATEST_PC_IP);
+              resetToLatestIp();
               refetch();
             }}
             hitSlop={8}
             style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: '#D97706' }}
           >
-            <Text style={{ fontSize: 11, fontWeight: '700', color: '#FFFFFF' }}>Use Latest IP</Text>
+            <Text style={{ fontSize: 11, fontWeight: '700', color: '#FFFFFF' }}>Reconnect</Text>
           </Pressable>
           <Pressable onPress={() => refetch()} hitSlop={8} style={{ padding: 4 }}>
             <Ionicons name="refresh" size={16} color="#D97706" />
