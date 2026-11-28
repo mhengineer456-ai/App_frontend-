@@ -407,6 +407,7 @@ export const ConfirmScanSheet: React.FC = () => {
 
       let backendSaved = false;
       const isRgp = lookupResult?.docType === 'RGP' || cleanLotNumber.toUpperCase().startsWith('RGP-');
+      const canonicalLotNumber = (lookupResult?.poNumber || lookupResult?.rgpNumber || cleanLotNumber).trim().toUpperCase();
       const scanStage = lookupResult?.nextAllowedScan || (
         isRgp
           ? (isSupervisor ? 'SUPERVISOR_INWARD' : (isStore ? 'STORE_INWARD' : 'GATE_OUT'))
@@ -415,11 +416,13 @@ export const ConfirmScanSheet: React.FC = () => {
 
       try {
         const createRes = await scansApi.createScan({
-          lotNumber: cleanLotNumber,
+          lotNumber: canonicalLotNumber,
           materialName: materialName.trim() || undefined,
           status: effectiveStatus,
           scanStage,
           docType: isRgp ? 'RGP' : 'PO',
+          subType: lookupResult?.subType,
+          supervisorName: lookupResult?.supervisor || undefined,
           note: scanNote.slice(0, 490) || undefined,
         });
 
