@@ -139,7 +139,9 @@ export const RealtimeAlertModal: React.FC = () => {
         return;
       }
 
-      const eventKey = notif.eventId ? notif.eventId : `${notif.billNumber}-${Date.now()}`;
+      const eventKey =
+        notif.eventId ||
+        `${notif.eventType || 'ALERT'}-${notif.poNumber || notif.billNumber || 'BILL'}-${notif.scanTime || notif.timestamp || '0'}`;
       if (handledEventIdsRef.current.has(eventKey)) {
         return; // Already acknowledged/handled
       }

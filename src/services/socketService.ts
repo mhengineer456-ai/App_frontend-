@@ -1,4 +1,5 @@
 import { io, Socket } from 'socket.io-client';
+import * as SecureStore from 'expo-secure-store';
 import { getActiveBaseUrl } from '../api/client';
 import { getStoredAccessToken } from '../api/tokenStorage';
 import { RealtimeScanNotification, NotificationStatusChange } from '../api/types';
@@ -22,6 +23,21 @@ class SocketService {
 
   public setActiveUser(user: { id: number; role: string; name?: string } | null): void {
     this.activeUser = user ? { id: user.id, role: user.role, name: user.name } : null;
+    if (user?.id) {
+      SecureStore.getItemAsync(`materialscan_last_sync_${user.id}`)
+        .then((saved) => {
+          if (saved) this.lastSyncTime = saved;
+          else this.lastSyncTime = new Date().toISOString();
+        })
+        .catch(() => {});
+    }
+  }
+
+  private persistSyncTime(ts: string): void {
+    this.lastSyncTime = ts;
+    if (this.activeUser?.id) {
+      SecureStore.setItemAsync(`materialscan_last_sync_${this.activeUser.id}`, ts).catch(() => {});
+    }
   }
 
   private isNotificationForActiveUser(data: any): boolean {
@@ -262,7 +278,7 @@ class SocketService {
       .getMissed({ lastSyncTime: this.lastSyncTime })
       .then((res) => {
         if (!this.activeUser?.id) return;
-        if (res.serverTimestamp) this.lastSyncTime = res.serverTimestamp;
+        if (res.serverTimestamp) this.persistSyncTime(res.serverTimestamp);
         if (res.items?.length) {
           res.items.forEach((item: RealtimeScanNotification) => {
             if (!this.isNotificationForActiveUser(item)) return;

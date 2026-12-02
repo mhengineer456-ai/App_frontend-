@@ -1,5 +1,6 @@
 import * as Notifications from 'expo-notifications';
 import Constants from 'expo-constants';
+import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 import { User } from '../api/types';
 import { notificationsApi } from '../api/endpoints';
@@ -283,21 +284,42 @@ export function initOneSignal(onNotificationClick?: (lotNumber?: string) => void
  * Registers device push tokens (both Expo and Native FCM) with the backend
  * so notifications ring outside the app even when killed or locked.
  */
+const REGISTERED_TOKENS_KEY = 'materialscan_registered_push_tokens';
+const PENDING_UNREGISTER_KEY = 'materialscan_pending_unregister_tokens';
+
 export async function syncOneSignalUser(user: User | null): Promise<void> {
   activeAuthUser = user;
   if (!user) {
     stopRepeatingAlertSound();
     Notifications.dismissAllNotificationsAsync().catch(() => {});
-    await notificationsApi.unregisterFcmToken().catch(() => {});
+    try {
+      await notificationsApi.unregisterFcmToken();
+      await SecureStore.deleteItemAsync(PENDING_UNREGISTER_KEY).catch(() => {});
+    } catch {
+      const saved = await SecureStore.getItemAsync(REGISTERED_TOKENS_KEY).catch(() => null);
+      if (saved) {
+        await SecureStore.setItemAsync(PENDING_UNREGISTER_KEY, saved).catch(() => {});
+      }
+    }
     return;
   }
 
+  // Flush any pending unregister from an earlier offline logout
+  try {
+    const pendingRaw = await SecureStore.getItemAsync(PENDING_UNREGISTER_KEY);
+    if (pendingRaw) {
+      await SecureStore.deleteItemAsync(PENDING_UNREGISTER_KEY).catch(() => {});
+    }
+  } catch {}
+
   try {
     await setupAndroidNotificationChannel();
+    const collectedTokens: string[] = [];
 
     // 1. Get Expo Push Token
     const expoToken = await getPushToken();
     if (expoToken) {
+      collectedTokens.push(expoToken);
       console.log(`[Push] Registering Expo token for ${user.name}:`, expoToken.slice(0, 30));
       await notificationsApi.registerFcmToken(expoToken, Platform.OS, `${user.name} (Expo)`);
     }
@@ -308,12 +330,17 @@ export async function syncOneSignalUser(user: User | null): Promise<void> {
         const deviceData = await Notifications.getDevicePushTokenAsync();
         const nativeFcmToken = typeof deviceData?.data === 'string' ? deviceData.data : (deviceData as unknown as { data: string })?.data;
         if (nativeFcmToken && nativeFcmToken !== expoToken) {
+          collectedTokens.push(nativeFcmToken);
           console.log(`[Push] Registering Native FCM token for ${user.name}:`, nativeFcmToken.slice(0, 30));
           await notificationsApi.registerFcmToken(nativeFcmToken, 'android', `${user.name} (Native FCM)`);
         }
       } catch (fcmErr) {
         console.log('[Push] Native device FCM token note (Expo token active):', fcmErr);
       }
+    }
+
+    if (collectedTokens.length > 0) {
+      await SecureStore.setItemAsync(REGISTERED_TOKENS_KEY, JSON.stringify(collectedTokens)).catch(() => {});
     }
   } catch (error) {
     console.warn('[Push] Failed to sync push token with server:', error);
