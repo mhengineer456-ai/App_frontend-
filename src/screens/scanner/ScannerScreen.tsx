@@ -190,11 +190,11 @@ export const ScannerScreen: React.FC = () => {
   }, [scanLineAnim]);
 
   // Gate Workflow Check (Per Flowchart: Material exists in system? -> Already scanned at gate?)
-  const checkGateScan = (query: string): boolean => {
+  const checkGateScan = (query: string, serverExists = false): boolean => {
     const cleanQuery = extractPoOrLotFromScan(query);
     if (user?.role === 'gate') {
       const result = validateGateScan(cleanQuery);
-      if (!result.materialExists) {
+      if (!result.materialExists && !serverExists) {
         Alert.alert(
           result.title || 'Material Not Found',
           result.message || 'Material does not exist in the system. Please verify the PO / Lot number.',
@@ -360,7 +360,7 @@ export const ScannerScreen: React.FC = () => {
       }
 
       // Local store guard checks
-      if (!checkGateScan(cleanCode) || !checkSupervisorScan(cleanCode)) {
+      if (!checkGateScan(cleanCode, Boolean(lookupResult?.exists)) || !checkSupervisorScan(cleanCode)) {
         setIsVerifyingScan(false);
         return;
       }

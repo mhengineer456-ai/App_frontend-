@@ -145,10 +145,13 @@ export const useTrackingStore = create<TrackingState>((set, get) => ({
     });
 
     const isRecognizedFormat =
-      q.startsWith('PO-') ||
-      q.startsWith('LOT-') ||
-      q.startsWith('RGP-') ||
-      /^\d{4,}$/.test(q);
+      q.startsWith('PO') ||
+      q.startsWith('LOT') ||
+      q.startsWith('RGP') ||
+      q.startsWith('ZIP') ||
+      q.startsWith('DORI') ||
+      q.startsWith('DOORI') ||
+      /^\d{3,}$/.test(q);
 
     if (!existingGateRec && !isRecognizedFormat) {
       return {
