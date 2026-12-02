@@ -3,7 +3,10 @@ import {
   Alert,
   Animated,
   Dimensions,
+  Keyboard,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -45,6 +48,22 @@ export const ScannerScreen: React.FC = () => {
 
   const [permission, requestPermission] = useCameraPermissions();
   const [torchEnabled, setTorchEnabled] = useState(false);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+
+  useEffect(() => {
+    const showSub = Keyboard.addListener(
+      Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow',
+      (e) => setKeyboardHeight(e.endCoordinates?.height || 0)
+    );
+    const hideSub = Keyboard.addListener(
+      Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide',
+      () => setKeyboardHeight(0)
+    );
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
   const [hasScanned, setHasScanned] = useState(false);
   const [isVerifyingScan, setIsVerifyingScan] = useState(false);
 
@@ -481,15 +500,27 @@ export const ScannerScreen: React.FC = () => {
         visible={manualModalVisible}
         transparent
         animationType="slide"
+        statusBarTranslucent
         onRequestClose={() => setManualModalVisible(false)}
       >
-        <View style={styles.modalOverlay}>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          style={[
+            styles.modalOverlay,
+            {
+              paddingTop: Math.max(insets.top, 20),
+              paddingBottom: Platform.OS === 'android' ? keyboardHeight : 0,
+            },
+          ]}
+        >
           <View
             style={[
               styles.modalCard,
               {
                 backgroundColor: colors.surface,
                 borderRadius: borderRadius.xl,
+                maxHeight: keyboardHeight > 0 ? '96%' : '88%',
+                paddingBottom: keyboardHeight > 0 ? 14 : 28,
               },
             ]}
           >
@@ -764,7 +795,7 @@ export const ScannerScreen: React.FC = () => {
               </View>
             </View>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     );
   }
