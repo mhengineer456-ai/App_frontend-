@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   Animated,
   Dimensions,
@@ -19,6 +20,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { useQueryClient } from '@tanstack/react-query';
 import { RootStackParamList } from '../../navigation/types';
 import { useAppTheme } from '../../theme';
 import { Button } from '../../components/Button';
@@ -48,6 +50,8 @@ export const ScannerScreen: React.FC = () => {
 
   const [permission, requestPermission] = useCameraPermissions();
   const [torchEnabled, setTorchEnabled] = useState(false);
+  const [isRefreshingSheets, setIsRefreshingSheets] = useState(false);
+  const queryClient = useQueryClient();
   const [keyboardHeight, setKeyboardHeight] = useState(0);
 
   useEffect(() => {
@@ -189,6 +193,38 @@ export const ScannerScreen: React.FC = () => {
     return () => loop.stop();
   }, [scanLineAnim]);
 
+  const handleRefreshSheets = async (retryCode?: string) => {
+    if (isRefreshingSheets) return;
+    setIsRefreshingSheets(true);
+    try {
+      showToast({ message: 'Syncing Google Sheets to database...', type: 'info' });
+      const res = await materialsApi.refreshSheets();
+      poCacheRef.current.clear();
+      rgpCacheRef.current.clear();
+      queryClient.invalidateQueries({ queryKey: ['pos'] });
+      queryClient.invalidateQueries({ queryKey: ['rgps'] });
+      queryClient.invalidateQueries({ queryKey: ['tracking-summary'] });
+      const s = res?.synced;
+      showToast({
+        message: s
+          ? `Sheet Updated! RGP: ${s.old_rgp}, PO: ${s.old_purchase_orders}, Dori: ${s.old_doori}, Zip: ${s.old_zip}`
+          : 'Google Sheets synced to database!',
+        type: 'success',
+      });
+      if (retryCode) {
+        setHasScanned(false);
+        await verifyAndProceedToScan(retryCode);
+      }
+    } catch (e: any) {
+      showToast({
+        message: e?.response?.data?.error || e?.message || 'Failed to sync Google Sheets',
+        type: 'error',
+      });
+    } finally {
+      setIsRefreshingSheets(false);
+    }
+  };
+
   // Gate Workflow Check (Per Flowchart: Material exists in system? -> Already scanned at gate?)
   const checkGateScan = (query: string, serverExists = false): boolean => {
     const cleanQuery = extractPoOrLotFromScan(query);
@@ -198,7 +234,15 @@ export const ScannerScreen: React.FC = () => {
         Alert.alert(
           result.title || 'Material Not Found',
           result.message || 'Material does not exist in the system. Please verify the PO / Lot number.',
-          [{ text: 'OK', style: 'cancel' }]
+          [
+            {
+              text: 'Refresh Sheet',
+              onPress: () => {
+                handleRefreshSheets(cleanQuery);
+              },
+            },
+            { text: 'OK', style: 'cancel' },
+          ]
         );
         return false;
       }
@@ -559,13 +603,40 @@ export const ScannerScreen: React.FC = () => {
                   Enter PO # or Returnable Gate Pass (RGP)
                 </Text>
               </View>
-              <Pressable
-                onPress={() => setManualModalVisible(false)}
-                hitSlop={8}
-                style={styles.modalCloseBtn}
-              >
-                <Ionicons name="close" size={22} color={colors.textSecondary} />
-              </Pressable>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <Pressable
+                  onPress={() => handleRefreshSheets()}
+                  disabled={isRefreshingSheets}
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 4,
+                    paddingHorizontal: 10,
+                    paddingVertical: 6,
+                    borderRadius: 999,
+                    backgroundColor: isRefreshingSheets ? '#E2E8F0' : '#EFF6FF',
+                    borderWidth: 1,
+                    borderColor: '#BFDBFE',
+                  }}
+                >
+                  {isRefreshingSheets ? (
+                    <ActivityIndicator size="small" color={colors.primary} />
+                  ) : (
+                    <Ionicons name="refresh" size={14} color={colors.primary} />
+                  )}
+                  <Text style={{ fontSize: 11, fontWeight: '700', color: colors.primary }}>
+                    {isRefreshingSheets ? 'Syncing...' : 'Refresh Sheet'}
+                  </Text>
+                </Pressable>
+
+                <Pressable
+                  onPress={() => setManualModalVisible(false)}
+                  hitSlop={8}
+                  style={styles.modalCloseBtn}
+                >
+                  <Ionicons name="close" size={22} color={colors.textSecondary} />
+                </Pressable>
+              </View>
             </View>
 
             {/* Segmented Mode Tabs */}
@@ -852,12 +923,30 @@ export const ScannerScreen: React.FC = () => {
             <Text style={styles.topBarSubtitle}>Auto-fetch details</Text>
           </View>
 
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={torchEnabled ? 'Turn flashlight off' : 'Turn flashlight on'}
-            onPress={() => setTorchEnabled(!torchEnabled)}
-            style={[
-              styles.iconCircle,
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Refresh Google Sheet data"
+              onPress={() => handleRefreshSheets()}
+              disabled={isRefreshingSheets}
+              style={[
+                styles.iconCircle,
+                isRefreshingSheets && { backgroundColor: 'rgba(37, 99, 235, 0.8)' },
+              ]}
+            >
+              {isRefreshingSheets ? (
+                <ActivityIndicator size="small" color="#FFFFFF" />
+              ) : (
+                <Ionicons name="refresh" size={20} color="#FFFFFF" />
+              )}
+            </Pressable>
+
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={torchEnabled ? 'Turn flashlight off' : 'Turn flashlight on'}
+              onPress={() => setTorchEnabled(!torchEnabled)}
+              style={[
+                styles.iconCircle,
               torchEnabled ? styles.torchActive : null,
             ]}
           >
@@ -867,6 +956,7 @@ export const ScannerScreen: React.FC = () => {
               color="#FFFFFF"
             />
           </Pressable>
+          </View>
         </View>
 
         {/* Viewfinder Frame */}

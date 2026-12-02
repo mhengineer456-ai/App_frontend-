@@ -114,6 +114,15 @@ export const materialsApi = {
     return res.data;
   },
 
+  refreshSheets: async (): Promise<{
+    ok: boolean;
+    synced: { old_rgp: number; old_purchase_orders: number; old_doori: number; old_zip: number };
+    durationMs: number;
+  }> => {
+    const res = await apiClient.post('/materials/refresh-sheets', {}, { timeout: 60000 });
+    return res.data;
+  },
+
   searchRgp: async (query: string): Promise<{ matches: import('./types').RgpSearchMatch[] }> => {
     const res = await apiClient.get<{ matches: import('./types').RgpSearchMatch[] }>('/materials/search-rgp', {
       params: { q: query },
