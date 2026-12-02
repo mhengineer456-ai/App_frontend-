@@ -110,7 +110,7 @@ export const scansApi = {
 
 export const materialsApi = {
   lookup: async (lot: string): Promise<MaterialLookupResponse> => {
-    const res = await apiClient.get<MaterialLookupResponse>(`/materials/lookup/${encodeURIComponent(lot)}`);
+    const res = await apiClient.get<MaterialLookupResponse>('/materials/lookup', { params: { lot } });
     return res.data;
   },
 
