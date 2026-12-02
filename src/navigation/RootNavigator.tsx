@@ -95,7 +95,7 @@ export const RootNavigator: React.FC = () => {
 
       {/* Common Modals & Protected Overlays */}
       {isAuthenticated && (
-        <>
+        <RootStack.Group>
           <RootStack.Screen
             name="Scanner"
             component={ScannerScreen}
@@ -153,7 +153,7 @@ export const RootNavigator: React.FC = () => {
               })}
             />
           )}
-        </>
+        </RootStack.Group>
       )}
     </RootStack.Navigator>
   );
