@@ -67,6 +67,13 @@ export const ScannerScreen: React.FC = () => {
   const [hasScanned, setHasScanned] = useState(false);
   const [isVerifyingScan, setIsVerifyingScan] = useState(false);
 
+  useEffect(() => {
+    const unsubscribe = navigation.addListener('focus', () => {
+      setHasScanned(false);
+    });
+    return unsubscribe;
+  }, [navigation]);
+
   // Manual input modal state
   const [manualModalVisible, setManualModalVisible] = useState(false);
   const [activeTab, setActiveTab] = useState<'po' | 'rgp'>('po');
@@ -364,7 +371,7 @@ export const ScannerScreen: React.FC = () => {
 
       setHasScanned(true);
       setManualModalVisible(false);
-      navigation.replace('ConfirmScan', { lotNumber: cleanCode });
+      navigation.navigate('ConfirmScan', { lotNumber: cleanCode });
     } finally {
       setIsVerifyingScan(false);
     }
