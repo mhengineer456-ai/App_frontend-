@@ -197,6 +197,11 @@ export const notificationsApi = {
     return res.data;
   },
 
+  unregisterFcmToken: async (token?: string | null): Promise<{ ok: boolean }> => {
+    const res = await apiClient.post<{ ok: boolean }>('/notifications/fcm-token/unregister', { token: token || null });
+    return res.data;
+  },
+
   deleteNotification: async (id: number): Promise<{ ok: boolean }> => {
     const res = await apiClient.delete<{ ok: boolean }>(`/notifications/${id}`);
     return res.data;

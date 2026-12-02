@@ -18,12 +18,46 @@ class SocketService {
   private lastSyncTime: string = new Date().toISOString();
   private isConnecting: boolean = false;
   private hasLoggedConnectionError: boolean = false;
+  private activeUser: { id: number; role: string; name?: string } | null = null;
+
+  public setActiveUser(user: { id: number; role: string; name?: string } | null): void {
+    this.activeUser = user ? { id: user.id, role: user.role, name: user.name } : null;
+  }
+
+  private isNotificationForActiveUser(data: any): boolean {
+    if (!this.activeUser?.id) return false;
+    if (!data) return false;
+
+    if (Array.isArray(data.targetUserIds) && data.targetUserIds.length > 0) {
+      const ids = data.targetUserIds.map(Number);
+      if (!ids.includes(this.activeUser.id)) return false;
+    }
+
+    const singleTargetId = data.targetUserId ?? data.recipientUserId;
+    if (singleTargetId !== undefined && singleTargetId !== null && Number(singleTargetId) !== this.activeUser.id) {
+      return false;
+    }
+
+    if (data.targetRole && String(data.targetRole).toLowerCase() !== String(this.activeUser.role).toLowerCase()) {
+      return false;
+    }
+
+    return true;
+  }
 
   /**
-   * Connect and initialize authenticated Socket.IO connection
+   * Connect and initialize authenticated Socket.IO connection (never connects without login)
    */
   public async connect(forceReconnect = false): Promise<void> {
     const token = await getStoredAccessToken();
+    if (!token) {
+      if (this.socket) {
+        this.socket.disconnect();
+        this.socket = null;
+      }
+      this.notifyConnectionState(false);
+      return;
+    }
 
     if (this.socket?.connected) {
       if (forceReconnect) {
@@ -109,6 +143,9 @@ class SocketService {
 
     // Real-time Event: New Scan Notification (Stage 1 or Stage 2)
     this.socket.on('new_notification', (data: RealtimeScanNotification) => {
+      if (!this.isNotificationForActiveUser(data)) {
+        return;
+      }
       console.log('[SocketClient] 📩 Real-time Notification Received:', data.title, data.billNumber);
 
       // Immediately confirm delivery back to backend to activate DOUBLE GREY TICK ✓✓ on sender panel!
@@ -120,6 +157,21 @@ class SocketService {
           listener(data);
         } catch (e) {
           console.warn('[SocketClient] Listener error:', e);
+        }
+      });
+    });
+
+    // Real-time Event: Targeted PO Alarm
+    this.socket.on('po:alarm', (data: RealtimeScanNotification) => {
+      if (!this.isNotificationForActiveUser(data)) {
+        return;
+      }
+      this.markDelivered(data.eventId, (data as any).poNumber || data.billNumber);
+      this.notificationListeners.forEach((listener) => {
+        try {
+          listener(data);
+        } catch (e) {
+          console.warn('[SocketClient] PO Alarm listener error:', e);
         }
       });
     });
@@ -157,6 +209,7 @@ class SocketService {
       if (Array.isArray(data.notifications)) {
         console.log(`[SocketClient] 📥 Received ${data.notifications.length} missed notifications`);
         data.notifications.forEach((item) => {
+          if (!this.isNotificationForActiveUser(item)) return;
           this.markDelivered(item.eventId, item.billNumber);
           this.notificationListeners.forEach((listener) => listener(item));
         });
@@ -200,6 +253,7 @@ class SocketService {
    * Reconnect and sync missed notifications
    */
   public syncMissedNotifications(): void {
+    if (!this.activeUser?.id) return;
     if (this.socket?.connected) {
       this.socket.emit('notification:sync_missed', { lastSyncTime: this.lastSyncTime });
     }
@@ -207,9 +261,11 @@ class SocketService {
     notificationsApi
       .getMissed({ lastSyncTime: this.lastSyncTime })
       .then((res) => {
+        if (!this.activeUser?.id) return;
         if (res.serverTimestamp) this.lastSyncTime = res.serverTimestamp;
         if (res.items?.length) {
           res.items.forEach((item: RealtimeScanNotification) => {
+            if (!this.isNotificationForActiveUser(item)) return;
             this.markDelivered(item.eventId, item.billNumber);
             this.notificationListeners.forEach((listener) => listener(item));
           });
@@ -221,8 +277,10 @@ class SocketService {
     notificationsApi
       .getPendingAlarms()
       .then((res) => {
+        if (!this.activeUser?.id) return;
         if (res.items?.length) {
           res.items.forEach((item: any) => {
+            if (!this.isNotificationForActiveUser(item)) return;
             this.markDelivered(item.eventId, item.poNumber);
             const resolvedLot = item.lotNo || item.lotNumber || (String(item.amount || '').startsWith('Lot ') ? String(item.amount).slice(4).trim() : item.poNumber);
             const formattedTime = item.receivedAt

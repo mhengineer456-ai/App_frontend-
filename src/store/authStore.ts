@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import * as SecureStore from 'expo-secure-store';
 import { User } from '../api/types';
+import { authApi } from '../api/endpoints';
 import { syncOneSignalUser } from '../utils/notifications';
 import { socketService } from '../services/socketService';
 import {
@@ -61,6 +62,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     SecureStore.setItemAsync(USER_KEY, JSON.stringify(user)).catch(() => {});
 
     syncOneSignalUser(user);
+    socketService.setActiveUser(user);
     socketService.connect(true).then(() => {
       socketService.identify(user.role, user.name, user.id);
     }).catch(() => {});
@@ -74,12 +76,14 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   updateUser: async (user: User) => {
     set({ user });
+    socketService.setActiveUser(user);
     SecureStore.setItemAsync(USER_KEY, JSON.stringify(user)).catch(() => {});
   },
 
   logout: async () => {
-    // 1. Immediately clear in-memory state so screen switches to Auth stack instantly
-    setMemoryTokens(null, null);
+    const prevRefreshToken = get().refreshToken;
+
+    // 1. Immediately switch UI to logged-out state and stop socket/audio
     set({
       user: null,
       accessToken: null,
@@ -89,10 +93,17 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       isSplashActive: false,
     });
 
-    syncOneSignalUser(null);
+    socketService.setActiveUser(null);
     socketService.disconnect();
 
-    // 2. Clear SecureStore in parallel (non-blocking)
+    // 2. Unregister push token & revoke refresh token BEFORE clearing memory auth header
+    await Promise.allSettled([
+      syncOneSignalUser(null),
+      prevRefreshToken ? authApi.logout(prevRefreshToken) : Promise.resolve(),
+    ]);
+
+    // 3. Clear tokens from memory & SecureStore
+    setMemoryTokens(null, null);
     clearStoredTokens();
     SecureStore.deleteItemAsync(USER_KEY).catch(() => {});
   },
@@ -129,7 +140,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       }
 
       if (user && isAuthenticated) {
+        socketService.setActiveUser(user);
         syncOneSignalUser(user);
+      } else {
+        socketService.setActiveUser(null);
       }
 
       set({

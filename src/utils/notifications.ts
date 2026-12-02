@@ -5,15 +5,64 @@ import { User } from '../api/types';
 import { notificationsApi } from '../api/endpoints';
 import { stopRepeatingAlertSound } from './alertAudio';
 
-// Configure heads-up display and alarm sound when app is running
+let activeAuthUser: User | null = null;
+
+// Configure heads-up display and alarm sound ONLY when a user is logged in and targeted
 Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowAlert: true,
-    shouldPlaySound: true,
-    shouldSetBadge: true,
-    shouldShowBanner: true,
-    shouldShowList: true,
-  }),
+  handleNotification: async (notification) => {
+    if (!activeAuthUser?.id) {
+      return {
+        shouldShowAlert: false,
+        shouldPlaySound: false,
+        shouldSetBadge: false,
+        shouldShowBanner: false,
+        shouldShowList: false,
+      };
+    }
+
+    const data = (notification?.request?.content?.data || {}) as Record<string, any>;
+    const targetUserId = data.targetUserId ?? data.recipientUserId;
+    if (targetUserId !== undefined && targetUserId !== null && Number(targetUserId) !== activeAuthUser.id) {
+      return {
+        shouldShowAlert: false,
+        shouldPlaySound: false,
+        shouldSetBadge: false,
+        shouldShowBanner: false,
+        shouldShowList: false,
+      };
+    }
+
+    if (Array.isArray(data.targetUserIds) && data.targetUserIds.length > 0) {
+      const ids = data.targetUserIds.map(Number);
+      if (!ids.includes(activeAuthUser.id)) {
+        return {
+          shouldShowAlert: false,
+          shouldPlaySound: false,
+          shouldSetBadge: false,
+          shouldShowBanner: false,
+          shouldShowList: false,
+        };
+      }
+    }
+
+    if (data.targetRole && String(data.targetRole).toLowerCase() !== String(activeAuthUser.role).toLowerCase()) {
+      return {
+        shouldShowAlert: false,
+        shouldPlaySound: false,
+        shouldSetBadge: false,
+        shouldShowBanner: false,
+        shouldShowList: false,
+      };
+    }
+
+    return {
+      shouldShowAlert: true,
+      shouldPlaySound: true,
+      shouldSetBadge: true,
+      shouldShowBanner: true,
+      shouldShowList: true,
+    };
+  },
 });
 
 /**
@@ -235,7 +284,13 @@ export function initOneSignal(onNotificationClick?: (lotNumber?: string) => void
  * so notifications ring outside the app even when killed or locked.
  */
 export async function syncOneSignalUser(user: User | null): Promise<void> {
-  if (!user) return;
+  activeAuthUser = user;
+  if (!user) {
+    stopRepeatingAlertSound();
+    Notifications.dismissAllNotificationsAsync().catch(() => {});
+    await notificationsApi.unregisterFcmToken().catch(() => {});
+    return;
+  }
 
   try {
     await setupAndroidNotificationChannel();
