@@ -30,6 +30,7 @@ import { extractPoOrLotFromScan } from '../../utils/formatters';
 import { materialsApi, posApi, rgpsApi } from '../../api/endpoints';
 import { PoSearchMatch, RgpSearchMatch } from '../../api/types';
 import { useToast } from '../../components/Toast';
+import { BackButton } from '../../components/BackButton';
 
 import { useAuthStore } from '../../store/authStore';
 import { useTrackingStore } from '../../store/trackingStore';
@@ -485,6 +486,14 @@ export const ScannerScreen: React.FC = () => {
           },
         ]}
       >
+        <BackButton
+          style={{
+            position: 'absolute',
+            top: Math.max(insets.top, 16) + 8,
+            left: 16,
+            zIndex: 10,
+          }}
+        />
         <View style={styles.permissionContent}>
           <View
             style={[
