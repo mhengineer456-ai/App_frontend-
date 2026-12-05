@@ -25,6 +25,7 @@ import { Button } from '../../components/Button';
 import { TextField } from '../../components/TextField';
 import { Card } from '../../components/Card';
 import { useToast } from '../../components/Toast';
+import { BackButton } from '../../components/BackButton';
 
 const registerSchema = z
   .object({
@@ -132,6 +133,10 @@ export const RegisterScreen: React.FC = () => {
           colors={[palette.primary, palette.primaryDeep]}
           style={styles.headerGradient}
         >
+          <BackButton
+            fallbackRoute="Login"
+            style={{ position: 'absolute', top: 44, left: 16, zIndex: 10 }}
+          />
           <View style={styles.logoWrapper}>
             <Ionicons name="person-add-outline" size={32} color={palette.primary} />
           </View>

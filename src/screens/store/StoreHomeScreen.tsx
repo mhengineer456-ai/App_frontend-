@@ -25,6 +25,7 @@ import { formatDateSafe } from '../../utils/formatters';
 import { socketService } from '../../services/socketService';
 import { DeliveryReceiptTicks } from '../../components/DeliveryReceiptTicks';
 import { NotificationBellButton } from '../../components/NotificationBellButton';
+import { BackButton } from '../../components/BackButton';
 
 type StoreFilterTab = 'awaiting' | 'in_store' | 'all';
 
@@ -277,13 +278,16 @@ export const StoreHomeScreen: React.FC = () => {
     <View style={[styles.container, { backgroundColor: colors.surfaceSubtle, paddingTop: insets.top }]}>
       {/* Top Header */}
       <View style={[styles.header, { borderBottomColor: colors.border }]}>
-        <View style={styles.headerLeft}>
-          <Text style={[styles.title, { color: colors.text, fontSize: typography.fontSize.xl }]}>
-            Store Inward
-          </Text>
-          <Text style={[styles.subtitle, { color: colors.textSecondary, fontSize: typography.fontSize.sm }]}>
-            {user?.name || 'Store Manager'}
-          </Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
+          <BackButton fallbackRoute="ProfileTab" style={{ marginRight: 10 }} />
+          <View style={styles.headerLeft}>
+            <Text style={[styles.title, { color: colors.text, fontSize: typography.fontSize.xl }]}>
+              Store Inward
+            </Text>
+            <Text style={[styles.subtitle, { color: colors.textSecondary, fontSize: typography.fontSize.sm }]}>
+              {user?.name || 'Store Manager'}
+            </Text>
+          </View>
         </View>
 
         <View style={styles.headerRight}>

@@ -7,6 +7,7 @@ import { ComplaintBoxScreen } from '../screens/complaints/ComplaintBoxScreen';
 import { PoOrdersScreen } from '../screens/orders/PoOrdersScreen';
 import { ProfileScreen } from '../screens/profile/ProfileScreen';
 import { NotificationBellButton } from '../components/NotificationBellButton';
+import { BackButton } from '../components/BackButton';
 import { useAppTheme } from '../theme';
 
 const Tab = createBottomTabNavigator();
@@ -30,6 +31,7 @@ export const StoreTabs: React.FC = () => {
           fontSize: typography.fontSize.lg,
           fontFamily: typography.fontFamily.semiBold,
         },
+        headerLeft: () => <BackButton fallbackRoute="StoreHomeTab" style={{ marginLeft: 14 }} />,
         headerRight: () => (
           <View style={{ marginRight: 16 }}>
             <NotificationBellButton />

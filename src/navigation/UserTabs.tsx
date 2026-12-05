@@ -7,6 +7,7 @@ import { HomeScreen } from '../screens/user/HomeScreen';
 import { PoOrdersScreen } from '../screens/orders/PoOrdersScreen';
 import { ProfileScreen } from '../screens/profile/ProfileScreen';
 import { NotificationBellButton } from '../components/NotificationBellButton';
+import { BackButton } from '../components/BackButton';
 import { useAppTheme } from '../theme';
 
 const Tab = createBottomTabNavigator<UserTabsParamList>();
@@ -32,6 +33,7 @@ export const UserTabs: React.FC = () => {
           fontSize: typography.fontSize.lg,
           fontFamily: typography.fontFamily.semiBold,
         },
+        headerLeft: () => <BackButton fallbackRoute="HomeTab" style={{ marginLeft: 14 }} />,
         headerRight: () => (
           <View style={{ marginRight: 16 }}>
             <NotificationBellButton />

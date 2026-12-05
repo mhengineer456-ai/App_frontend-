@@ -26,6 +26,7 @@ import { GateEntryRecord } from '../../api/types';
 import { socketService } from '../../services/socketService';
 import { DeliveryReceiptTicks } from '../../components/DeliveryReceiptTicks';
 import { NotificationBellButton } from '../../components/NotificationBellButton';
+import { BackButton } from '../../components/BackButton';
 import { generateScansReportHtml, downloadPdfReport } from '../../utils/pdfExport';
 
 type SupFilterTab = 'pending' | 'done' | 'all';
@@ -308,6 +309,7 @@ export const SupervisorHomeScreen: React.FC = () => {
     >
       {/* Sleek Top Header Bar */}
       <View style={styles.topHeaderRow}>
+        <BackButton fallbackRoute="ProfileTab" style={{ marginRight: 10 }} />
         <View style={{ flex: 1 }}>
           <Text style={[styles.welcomeText, { color: colors.textSecondary }]}>
             {user?.name || 'Supervisor'}
