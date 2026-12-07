@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import * as SecureStore from 'expo-secure-store';
 import {
   Alert,
   KeyboardAvoidingView,
@@ -119,7 +120,44 @@ export const ConfirmScanSheet: React.FC = () => {
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
   const [showOrderItems, setShowOrderItems] = useState(false);
+  const [recentNames, setRecentNames] = useState<string[]>([]);
+  const [showNameSuggestions, setShowNameSuggestions] = useState(false);
   const [lookupResult, setLookupResult] = useState<MaterialLookupResponse | null>(null);
+
+  useEffect(() => {
+    SecureStore.getItemAsync('materialscan_recent_inspector_names')
+      .then((raw) => {
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) setRecentNames(parsed.filter((x) => typeof x === 'string' && x.trim()));
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const nameSuggestions = useMemo(() => {
+    const poolNames = [
+      ...recentNames,
+      ...(user?.name ? [user.name] : []),
+      ...(lookupResult?.supervisor ? [lookupResult.supervisor] : []),
+      ...(lookupResult?.gateInwardScan?.scannedByName ? [lookupResult.gateInwardScan.scannedByName] : []),
+      ...(lookupResult?.storeScan?.scannedByName ? [lookupResult.storeScan.scannedByName] : []),
+    ];
+    const unique: string[] = [];
+    const seen = new Set<string>();
+    for (const raw of poolNames) {
+      const clean = String(raw || '').trim();
+      if (!clean) continue;
+      const key = clean.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        unique.push(clean);
+      }
+    }
+    const q = inspectorName.trim().toLowerCase();
+    if (!q) return unique.slice(0, 8);
+    return unique.filter((n) => n.toLowerCase().includes(q) && n.toLowerCase() !== q).slice(0, 8);
+  }, [recentNames, user?.name, lookupResult, inspectorName]);
 
   // Auto-fetch data from Railway database
   useEffect(() => {
@@ -141,7 +179,7 @@ export const ConfirmScanSheet: React.FC = () => {
                 try {
                   const parsed = JSON.parse(p.items);
                   if (Array.isArray(parsed)) its = parsed;
-                } catch {}
+                } catch { }
               }
               const calcQty = its.reduce((acc: number, it: any) => acc + (Number(it.qty) || Number(it.quantity) || Number(it.pieces) || 0), 0) || Number(p.quantity) || (res?.expectedQuantity) || 1;
               const calcUnit = (its[0]?.unit || its[0]?.uom || p.unit || 'PCS').toUpperCase();
@@ -163,7 +201,7 @@ export const ConfirmScanSheet: React.FC = () => {
                 supervisor: p.supervisorName || res?.supervisor || 'Sanjay',
               };
             }
-          } catch {}
+          } catch { }
         }
 
         const isPo11020Match = cleanLotNumber.includes('11020');
@@ -468,6 +506,16 @@ export const ConfirmScanSheet: React.FC = () => {
           ]
         );
         return;
+      }
+
+      // Save entered name into recent recommendations
+      if (finalInspector) {
+        const updatedRecent = [
+          finalInspector,
+          ...recentNames.filter((n) => n.toLowerCase() !== finalInspector.toLowerCase()),
+        ].slice(0, 12);
+        setRecentNames(updatedRecent);
+        SecureStore.setItemAsync('materialscan_recent_inspector_names', JSON.stringify(updatedRecent)).catch(() => {});
       }
 
       // Update tracking store per 3-Stage Workflow (Gate -> Store -> Supervisor)
@@ -1260,12 +1308,16 @@ export const ConfirmScanSheet: React.FC = () => {
               </View>
             )}
 
-            {/* Operator / User Name Input */}
+            {/* Operator / User Name Input with Live Recommendations */}
             <TextField
               label="Enter Your Name"
               placeholder="Enter your name"
               value={inspectorName}
-              onChangeText={setInspectorName}
+              onFocus={() => setShowNameSuggestions(true)}
+              onChangeText={(txt) => {
+                setInspectorName(txt);
+                setShowNameSuggestions(true);
+              }}
               leftIcon={
                 <Ionicons
                   name="person-outline"
@@ -1274,6 +1326,42 @@ export const ConfirmScanSheet: React.FC = () => {
                 />
               }
             />
+            {(showNameSuggestions || inspectorName.trim().length > 0) && nameSuggestions.length > 0 && (
+              <View style={{ marginTop: -4, marginBottom: 12 }}>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  keyboardShouldPersistTaps="handled"
+                  contentContainerStyle={{ gap: 8, paddingVertical: 2 }}
+                >
+                  {nameSuggestions.map((suggested) => (
+                    <Pressable
+                      key={suggested}
+                      onPress={() => {
+                        setInspectorName(suggested);
+                        setShowNameSuggestions(false);
+                      }}
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: 5,
+                        paddingHorizontal: 10,
+                        paddingVertical: 6,
+                        borderRadius: 999,
+                        backgroundColor: isDark ? 'rgba(37, 99, 235, 0.2)' : '#EFF6FF',
+                        borderWidth: 1,
+                        borderColor: isDark ? '#3B82F6' : '#BFDBFE',
+                      }}
+                    >
+                      <Ionicons name="person-circle-outline" size={14} color={colors.primary} />
+                      <Text style={{ fontSize: 12, fontWeight: '600', color: colors.primary }}>
+                        {suggested}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </ScrollView>
+              </View>
+            )}
 
             {/* ASSIGNED SUPERVISOR - STRICTLY FROM DB (READ ONLY - CANNOT BE EDITED AT GATE) */}
             <View style={[styles.supervisorCard, { backgroundColor: colors.surfaceSubtle, borderColor: colors.border }]}>
@@ -1340,14 +1428,14 @@ export const ConfirmScanSheet: React.FC = () => {
                     {assignedSupervisor && assignedSupervisor !== 'Sanjay'
                       ? assignedSupervisor
                       : (cleanLotNumber.includes('11020')
-                          ? 'MOHIT'
-                          : cleanLotNumber.includes('11021') || cleanLotNumber.includes('62115')
-                            ? 'EJAJ'
-                            : cleanLotNumber.includes('11019')
-                              ? 'MANISH'
-                              : cleanLotNumber.includes('11018')
-                                ? 'ayush'
-                                : assignedSupervisor || 'Sanjay')}
+                        ? 'MOHIT'
+                        : cleanLotNumber.includes('11021') || cleanLotNumber.includes('62115')
+                          ? 'EJAJ'
+                          : cleanLotNumber.includes('11019')
+                            ? 'MANISH'
+                            : cleanLotNumber.includes('11018')
+                              ? 'ayush'
+                              : assignedSupervisor || 'Sanjay')}
                   </Text>
                 </View>
 
@@ -1427,13 +1515,13 @@ export const ConfirmScanSheet: React.FC = () => {
                 onPress={() => {
                   const targetQty = String(
                     lookupResult?.expectedQuantity ||
-                      (cleanLotNumber.includes('11020') || cleanLotNumber.includes('11021') || cleanLotNumber.includes('62115')
-                        ? '75'
-                        : cleanLotNumber.includes('11019')
-                          ? '45'
-                          : cleanLotNumber.includes('11018')
-                            ? '90'
-                            : expectedQty || '1')
+                    (cleanLotNumber.includes('11020') || cleanLotNumber.includes('11021') || cleanLotNumber.includes('62115')
+                      ? '75'
+                      : cleanLotNumber.includes('11019')
+                        ? '45'
+                        : cleanLotNumber.includes('11018')
+                          ? '90'
+                          : expectedQty || '1')
                   );
                   const targetUnit = lookupResult?.expectedUnit || expectedUnit || 'PCS';
                   setQuantityNum(targetQty);
