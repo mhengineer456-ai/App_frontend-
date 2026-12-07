@@ -18,6 +18,7 @@ import { useAppTheme } from './src/theme';
 import { ToastProvider } from './src/components/Toast';
 import { OfflineBanner } from './src/components/OfflineBanner';
 import { RealtimeAlertModal } from './src/components/RealtimeAlertModal';
+import { GeofenceGuard } from './src/components/GeofenceGuard';
 import { initOneSignal } from './src/utils/notifications';
 import { queryClient } from './src/api/queryClient';
 
@@ -60,9 +61,11 @@ export default function App() {
         <ToastProvider>
           <NavigationContainer ref={navigationRef}>
             <StatusBar style={isDark ? 'light' : 'dark'} />
-            <OfflineBanner />
-            <RealtimeAlertModal />
-            <RootNavigator />
+            <GeofenceGuard>
+              <OfflineBanner />
+              <RealtimeAlertModal />
+              <RootNavigator />
+            </GeofenceGuard>
           </NavigationContainer>
         </ToastProvider>
       </QueryClientProvider>

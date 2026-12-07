@@ -1,16 +1,17 @@
 {
   "expo": {
     "name": "Bill Tracking System",
-    "slug": "bill-tracking-system",
+    "slug": "po-app",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/icon.png",
+    "icon": "./assets/Gemini_Generated_Image_gjp1hdgjp1hdgjp1.png",
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.materialscan.app",
       "infoPlist": {
-        "NSCameraUsageDescription": "MaterialScan needs access to your camera to scan barcodes and QR codes on material lots."
+        "NSCameraUsageDescription": "MaterialScan needs access to your camera to scan barcodes and QR codes on material lots.",
+        "NSLocationWhenInUseUsageDescription": "MaterialScan needs your location to verify you are within 800m of the factory."
       }
     },
     "android": {
@@ -25,10 +26,8 @@
         "RECEIVE_BOOT_COMPLETED",
         "MODIFY_AUDIO_SETTINGS",
         "ACCESS_NOTIFICATION_POLICY",
-        "android.permission.CAMERA",
-        "android.permission.RECORD_AUDIO",
-        "android.permission.MODIFY_AUDIO_SETTINGS",
-        "android.permission.ACCESS_NOTIFICATION_POLICY"
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_COARSE_LOCATION"
       ],
       "predictiveBackGestureEnabled": false
     },
@@ -37,6 +36,12 @@
         "expo-camera",
         {
           "cameraPermission": "Allow MaterialScan to access your camera to scan barcodes and QR codes."
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Allow MaterialScan to verify your location is within 800m of the factory."
         }
       ],
       "expo-font",
@@ -50,8 +55,9 @@
     ],
     "extra": {
       "eas": {
-        "projectId": "a5425f07-bc2d-4526-a249-835ed7d55005"
+        "projectId": "a8c14e5f-1110-41a4-ad3e-a8666b85f3a8"
       }
-    }
+    },
+    "owner": "ayush2405s-team"
   }
 }
