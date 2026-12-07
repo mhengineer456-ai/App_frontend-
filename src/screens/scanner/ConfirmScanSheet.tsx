@@ -407,6 +407,8 @@ export const ConfirmScanSheet: React.FC = () => {
       scanNote = `${stagePrefix} | ${scanNote}`;
 
       let backendSaved = false;
+      let savedScanId: number | string | null = null;
+      let backendSaveErrorMsg = '';
       const isRgp = lookupResult?.docType === 'RGP' || cleanLotNumber.toUpperCase().startsWith('RGP-');
       const canonicalLotNumber = (lookupResult?.poNumber || lookupResult?.rgpNumber || cleanLotNumber).trim().toUpperCase();
       const scanStage = lookupResult?.nextAllowedScan || (
@@ -437,6 +439,7 @@ export const ConfirmScanSheet: React.FC = () => {
         }
 
         backendSaved = true;
+        savedScanId = createRes?.scan?.id ?? null;
       } catch (backendErr: any) {
         if (backendErr?.response?.data?.duplicate || backendErr?.response?.data?.code === 'ALREADY_SCANNED' || backendErr?.response?.data?.code === 'ALREADY_CLOSED') {
           showToast({
@@ -446,7 +449,23 @@ export const ConfirmScanSheet: React.FC = () => {
           navigation.goBack();
           return;
         }
-        console.warn('Backend createScan offline/unreachable, saving locally:', backendErr);
+        backendSaveErrorMsg =
+          backendErr?.response?.data?.error ||
+          backendErr?.message ||
+          'Could not connect to database server.';
+        console.warn('Backend createScan failed:', backendSaveErrorMsg);
+      }
+
+      if (!backendSaved) {
+        Alert.alert(
+          '⚠️ Scan Not Saved to Database',
+          `${backendSaveErrorMsg}\n\nPlease check your internet connection and tap Retry Save so no scan is missed.`,
+          [
+            { text: 'Retry Save', onPress: () => handleSave() },
+            { text: 'Cancel', style: 'cancel' },
+          ]
+        );
+        return;
       }
 
       // Update tracking store per 3-Stage Workflow (Gate -> Store -> Supervisor)
@@ -546,7 +565,16 @@ export const ConfirmScanSheet: React.FC = () => {
             : `Scan logged successfully${offlineSuffix}`;
 
       showToast({ message: successMsg, type: 'success' });
-      navigation.goBack();
+      Alert.alert(
+        '✅ Scan Saved Successfully',
+        `${successMsg}\n\nBill No: ${cleanDoc || canonicalLotNumber}\nStage: ${scanStage}${savedScanId ? `\nDB Scan ID: #${savedScanId}` : ''}`,
+        [
+          {
+            text: 'OK',
+            onPress: () => navigation.goBack(),
+          },
+        ]
+      );
     } catch (err) {
       const msg = getErrorMessage(err, 'Failed to save scan');
       showToast({ message: msg, type: 'error' });
