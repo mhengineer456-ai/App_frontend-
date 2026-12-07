@@ -110,6 +110,8 @@ export interface CreateScanPayload {
   docType?: DocType;
   subType?: string;
   supervisorName?: string;
+  scannedByName?: string;
+  inspectorName?: string;
 }
 
 export interface CreateScanResponse {

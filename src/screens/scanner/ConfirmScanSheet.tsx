@@ -426,6 +426,8 @@ export const ConfirmScanSheet: React.FC = () => {
           docType: isRgp ? 'RGP' : 'PO',
           subType: lookupResult?.subType,
           supervisorName: lookupResult?.supervisor || undefined,
+          scannedByName: finalInspector,
+          inspectorName: finalInspector,
           note: scanNote.slice(0, 490) || undefined,
         });
 
