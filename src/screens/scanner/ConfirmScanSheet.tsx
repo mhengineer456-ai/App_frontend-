@@ -118,6 +118,7 @@ export const ConfirmScanSheet: React.FC = () => {
 
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
+  const [showOrderItems, setShowOrderItems] = useState(false);
   const [lookupResult, setLookupResult] = useState<MaterialLookupResponse | null>(null);
 
   // Auto-fetch data from Railway database
@@ -860,13 +861,39 @@ export const ConfirmScanSheet: React.FC = () => {
                 </View>
               ) : null}
 
-              {/* Line Items List (if order has multiple items, e.g. iam label, tags, 2000 pcs) */}
+              {/* Line Items List (collapsed by default, expands when user taps Details) */}
               {Array.isArray(lookupResult?.items) && lookupResult.items.length > 0 ? (
                 <View style={styles.orderItemsBox}>
-                  <Text style={[styles.orderItemsBoxTitle, { color: colors.textSecondary }]}>
-                    ORDER ITEMS & PIECES ({lookupResult.items.length})
-                  </Text>
-                  {lookupResult.items.map((item: any, idx: number) => (
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: showOrderItems ? 8 : 0 }}>
+                    <Text style={[styles.orderItemsBoxTitle, { color: colors.textSecondary, marginBottom: 0 }]}>
+                      ORDER ITEMS & PIECES ({lookupResult.items.length})
+                    </Text>
+                    <Pressable
+                      onPress={() => setShowOrderItems((prev) => !prev)}
+                      hitSlop={8}
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: 4,
+                        paddingHorizontal: 10,
+                        paddingVertical: 4,
+                        borderRadius: 999,
+                        backgroundColor: isDark ? 'rgba(37, 99, 235, 0.2)' : '#EFF6FF',
+                        borderWidth: 1,
+                        borderColor: isDark ? '#3B82F6' : '#BFDBFE',
+                      }}
+                    >
+                      <Text style={{ fontSize: 11, fontWeight: '700', color: colors.primary }}>
+                        {showOrderItems ? 'Hide' : 'Details'}
+                      </Text>
+                      <Ionicons
+                        name={showOrderItems ? 'chevron-up' : 'chevron-down'}
+                        size={13}
+                        color={colors.primary}
+                      />
+                    </Pressable>
+                  </View>
+                  {showOrderItems && lookupResult.items.map((item: any, idx: number) => (
                     <View key={idx} style={styles.orderItemLine}>
                       <View style={{ flex: 1 }}>
                         <Text style={[styles.orderItemName, { color: colors.text }]}>
