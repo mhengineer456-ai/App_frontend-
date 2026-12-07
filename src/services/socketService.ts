@@ -20,6 +20,27 @@ class SocketService {
   private isConnecting: boolean = false;
   private hasLoggedConnectionError: boolean = false;
   private activeUser: { id: number; role: string; name?: string } | null = null;
+  private webNetworkListenersBound: boolean = false;
+
+  private bindWebNetworkListeners(): void {
+    if (this.webNetworkListenersBound || typeof window === 'undefined') return;
+    this.webNetworkListenersBound = true;
+
+    window.addEventListener('offline', () => {
+      if (this.socket) {
+        this.socket.disconnect();
+        this.socket = null;
+      }
+      this.notifyConnectionState(false);
+    });
+
+    window.addEventListener('online', () => {
+      this.hasLoggedConnectionError = false;
+      if (this.activeUser) {
+        this.connect(true).catch(() => {});
+      }
+    });
+  }
 
   public setActiveUser(user: { id: number; role: string; name?: string } | null): void {
     this.activeUser = user ? { id: user.id, role: user.role, name: user.name } : null;
@@ -65,6 +86,17 @@ class SocketService {
    * Connect and initialize authenticated Socket.IO connection (never connects without login)
    */
   public async connect(forceReconnect = false): Promise<void> {
+    this.bindWebNetworkListeners();
+
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      if (this.socket) {
+        this.socket.disconnect();
+        this.socket = null;
+      }
+      this.notifyConnectionState(false);
+      return;
+    }
+
     const token = await getStoredAccessToken();
     if (!token) {
       if (this.socket) {

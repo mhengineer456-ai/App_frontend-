@@ -1,7 +1,39 @@
+import { Platform } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 
 export const ACCESS_TOKEN_KEY = 'materialscan_access_token';
 export const REFRESH_TOKEN_KEY = 'materialscan_refresh_token';
+
+export async function readStorageItem(key: string): Promise<string | null> {
+  if (Platform.OS === 'web') {
+    try {
+      return typeof window !== 'undefined' ? window.localStorage.getItem(key) : null;
+    } catch {
+      return null;
+    }
+  }
+  return SecureStore.getItemAsync(key);
+}
+
+export async function writeStorageItem(key: string, value: string): Promise<void> {
+  if (Platform.OS === 'web') {
+    try {
+      if (typeof window !== 'undefined') window.localStorage.setItem(key, value);
+    } catch {}
+    return;
+  }
+  await SecureStore.setItemAsync(key, value);
+}
+
+export async function removeStorageItem(key: string): Promise<void> {
+  if (Platform.OS === 'web') {
+    try {
+      if (typeof window !== 'undefined') window.localStorage.removeItem(key);
+    } catch {}
+    return;
+  }
+  await SecureStore.deleteItemAsync(key);
+}
 
 let cachedAccessToken: string | null = null;
 let cachedRefreshToken: string | null = null;
@@ -19,7 +51,7 @@ export function setMemoryTokens(access: string | null, refresh: string | null) {
 export async function getStoredAccessToken(): Promise<string | null> {
   if (cachedAccessToken) return cachedAccessToken;
   try {
-    cachedAccessToken = await SecureStore.getItemAsync(ACCESS_TOKEN_KEY);
+    cachedAccessToken = await readStorageItem(ACCESS_TOKEN_KEY);
     return cachedAccessToken;
   } catch {
     return null;
@@ -29,7 +61,7 @@ export async function getStoredAccessToken(): Promise<string | null> {
 export async function getStoredRefreshToken(): Promise<string | null> {
   if (cachedRefreshToken) return cachedRefreshToken;
   try {
-    cachedRefreshToken = await SecureStore.getItemAsync(REFRESH_TOKEN_KEY);
+    cachedRefreshToken = await readStorageItem(REFRESH_TOKEN_KEY);
     return cachedRefreshToken;
   } catch {
     return null;
@@ -41,8 +73,8 @@ export async function setStoredTokens(accessToken: string, refreshToken: string)
   cachedRefreshToken = refreshToken;
   try {
     await Promise.allSettled([
-      SecureStore.setItemAsync(ACCESS_TOKEN_KEY, accessToken),
-      SecureStore.setItemAsync(REFRESH_TOKEN_KEY, refreshToken),
+      writeStorageItem(ACCESS_TOKEN_KEY, accessToken),
+      writeStorageItem(REFRESH_TOKEN_KEY, refreshToken),
     ]);
   } catch {}
 }
@@ -52,8 +84,8 @@ export async function clearStoredTokens(): Promise<void> {
   cachedRefreshToken = null;
   try {
     await Promise.allSettled([
-      SecureStore.deleteItemAsync(ACCESS_TOKEN_KEY),
-      SecureStore.deleteItemAsync(REFRESH_TOKEN_KEY),
+      removeStorageItem(ACCESS_TOKEN_KEY),
+      removeStorageItem(REFRESH_TOKEN_KEY),
     ]);
   } catch {}
 }

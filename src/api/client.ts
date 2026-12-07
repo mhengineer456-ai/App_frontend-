@@ -161,7 +161,7 @@ apiClient.interceptors.response.use(
 
         // Call raw axios to prevent infinite loops
         const response = await axios.post<AuthResponse>(
-          `${API_BASE_URL}/auth/refresh`,
+          `${getActiveBaseUrl()}/auth/refresh`,
           { refreshToken: storedRefreshToken },
           { headers: { 'Content-Type': 'application/json' } }
         );

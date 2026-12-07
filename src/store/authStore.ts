@@ -1,5 +1,4 @@
 import { create } from 'zustand';
-import * as SecureStore from 'expo-secure-store';
 import { User } from '../api/types';
 import { authApi } from '../api/endpoints';
 import { syncOneSignalUser } from '../utils/notifications';
@@ -13,6 +12,9 @@ import {
   onAuthFailure,
   getStoredAccessToken as getStorageAccessToken,
   getStoredRefreshToken as getStorageRefreshToken,
+  readStorageItem,
+  writeStorageItem,
+  removeStorageItem,
 } from '../api/tokenStorage';
 
 const USER_KEY = 'materialscan_user_data';
@@ -57,9 +59,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       isSplashActive: false,
     });
 
-    // 2. Persist to SecureStore in parallel (non-blocking)
+    // 2. Persist to storage in parallel (non-blocking)
     setStoredTokens(accessToken, refreshToken);
-    SecureStore.setItemAsync(USER_KEY, JSON.stringify(user)).catch(() => {});
+    writeStorageItem(USER_KEY, JSON.stringify(user)).catch(() => {});
 
     syncOneSignalUser(user);
     socketService.setActiveUser(user);
@@ -77,7 +79,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   updateUser: async (user: User) => {
     set({ user });
     socketService.setActiveUser(user);
-    SecureStore.setItemAsync(USER_KEY, JSON.stringify(user)).catch(() => {});
+    writeStorageItem(USER_KEY, JSON.stringify(user)).catch(() => {});
   },
 
   logout: async () => {
@@ -102,15 +104,15 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       prevRefreshToken ? authApi.logout(prevRefreshToken) : Promise.resolve(),
     ]);
 
-    // 3. Clear tokens from memory & SecureStore
+    // 3. Clear tokens from memory & storage
     setMemoryTokens(null, null);
     clearStoredTokens();
-    SecureStore.deleteItemAsync(USER_KEY).catch(() => {});
+    removeStorageItem(USER_KEY).catch(() => {});
   },
 
   setOnboarded: async (value: boolean) => {
     try {
-      await SecureStore.setItemAsync(ONBOARDED_KEY, value ? 'true' : 'false');
+      await writeStorageItem(ONBOARDED_KEY, value ? 'true' : 'false');
     } catch {
       // ignore
     }
@@ -127,10 +129,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     });
 
     try {
-      const onboarded = await SecureStore.getItemAsync(ONBOARDED_KEY);
+      const onboarded = await readStorageItem(ONBOARDED_KEY);
       const accessToken = await getStorageAccessToken();
       const refreshToken = await getStorageRefreshToken();
-      const userJson = await SecureStore.getItemAsync(USER_KEY);
+      const userJson = await readStorageItem(USER_KEY);
 
       const user = userJson ? (JSON.parse(userJson) as User) : null;
       const isAuthenticated = !!(accessToken && refreshToken && user);
