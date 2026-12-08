@@ -41,11 +41,18 @@ export const StoreHomeScreen: React.FC = () => {
   // Real-time Socket.IO listener for Store screen
   useEffect(() => {
     socketService.connect();
-    const unsub = socketService.onStatusChange(() => {
+    const unsubStatus = socketService.onStatusChange(() => {
       queryClient.invalidateQueries({ queryKey: ['tracking-summary'] });
       queryClient.invalidateQueries({ queryKey: ['myScans'] });
     });
-    return () => unsub();
+    const unsubNotif = socketService.onNotification(() => {
+      queryClient.invalidateQueries({ queryKey: ['tracking-summary'] });
+      queryClient.invalidateQueries({ queryKey: ['myScans'] });
+    });
+    return () => {
+      unsubStatus();
+      unsubNotif();
+    };
   }, [queryClient]);
 
   const { data: supLotsData } = useQuery({
@@ -214,7 +221,7 @@ export const StoreHomeScreen: React.FC = () => {
     // 3. Production RGPs from Railway database
     if (trackingData?.rgps) {
       for (const rgp of trackingData.rgps) {
-        if (rgp.gateInScan || rgp.supervisorScan) {
+        if (rgp.gateOutScan || rgp.gateInScan || rgp.storeScan || rgp.supervisorScan) {
           const rgpKey = (rgp.rgpNumber || '').toUpperCase();
           if (!seenKeys.has(rgpKey)) {
             seenKeys.add(rgpKey);
@@ -227,16 +234,18 @@ export const StoreHomeScreen: React.FC = () => {
               quantity: `${rgp.totalQuantity || 1} ${rgp.unit || 'PCS'}`,
               supplier: rgp.vendor,
               gateOperatorId: 1,
-              gateOperatorName: rgp.gateInScan?.officer || 'Gate Security',
-              gateScannedAt: rgp.gateInScan?.time || new Date().toISOString(),
+              gateOperatorName: rgp.gateInScan?.officer || rgp.gateOutScan?.officer || 'Gate Security',
+              gateScannedAt: rgp.gateInScan?.time || rgp.gateOutScan?.time || new Date().toISOString(),
               assignedSupervisorName: 'Sanjay',
               status: rgp.currentStage === 'CLOSED'
                 ? 'picked_by_supervisor'
-                : (rgp.currentStage === 'AT_STORE' ? 'received_by_store' : 'with_gate_person'),
+                : (rgp.currentStage === 'AT_STORE' || rgp.storeScan ? 'received_by_store' : 'with_gate_person'),
               currentStage: rgp.currentStage,
+              storeOperatorName: rgp.storeScan?.officer,
+              storeScannedAt: rgp.storeScan?.time,
               supervisorName: rgp.supervisorScan?.officer,
               supervisorScannedAt: rgp.supervisorScan?.time,
-              notes: (rgp.supervisorScan?.note ? `${rgp.supervisorScan.note} | ` : '') + (rgp.gateInScan?.note || rgp.status || 'RGP inward registered at Gate.'),
+              notes: (rgp.supervisorScan?.note ? `${rgp.supervisorScan.note} | ` : '') + (rgp.storeScan?.note ? `[Store] ${rgp.storeScan.note} | ` : '') + (rgp.gateInScan?.note || rgp.gateOutScan?.note || rgp.status || 'RGP inward registered at Gate.'),
             });
           }
         }

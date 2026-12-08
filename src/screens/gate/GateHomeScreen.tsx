@@ -43,7 +43,7 @@ export const GateHomeScreen: React.FC = () => {
   // Real-time Socket.IO listener for instant WhatsApp-style status updates
   useEffect(() => {
     socketService.connect();
-    const unsub = socketService.onStatusChange((change) => {
+    const unsubStatus = socketService.onStatusChange((change) => {
       queryClient.invalidateQueries({ queryKey: ['tracking-summary'] });
       queryClient.invalidateQueries({ queryKey: ['myScans'] });
       if (change.status === 'acknowledged') {
@@ -58,7 +58,14 @@ export const GateHomeScreen: React.FC = () => {
         });
       }
     });
-    return () => unsub();
+    const unsubNotif = socketService.onNotification(() => {
+      queryClient.invalidateQueries({ queryKey: ['tracking-summary'] });
+      queryClient.invalidateQueries({ queryKey: ['myScans'] });
+    });
+    return () => {
+      unsubStatus();
+      unsubNotif();
+    };
   }, [queryClient, showToast]);
 
   const { data: supLotsData } = useQuery({
@@ -163,7 +170,7 @@ export const GateHomeScreen: React.FC = () => {
     // 2. Production POs from Railway database that have scans
     if (trackingData?.pos) {
       for (const po of trackingData.pos) {
-        if (po.gateInwardScan || po.supervisorScan) {
+        if (po.gateInwardScan || po.storeScan || po.supervisorScan) {
           const poKey = (po.poNumber || '').toUpperCase();
           const cleanDigits = poKey.replace(/[^0-9]/g, '');
           if (!seenKeys.has(poKey) && !seenKeys.has(cleanDigits)) {
@@ -184,10 +191,14 @@ export const GateHomeScreen: React.FC = () => {
               assignedSupervisorName: resolvedSup,
               status: po.currentStage === 'CLOSED'
                 ? 'picked_by_supervisor'
+                : po.currentStage === 'AT_STORE' || po.storeScan
+                ? 'received_by_store'
                 : (po.currentStage === 'PARTIAL_RECEIVED' ? 'received_by_supervisor' : 'with_gate_person'),
+              storeOperatorName: po.storeScan?.officer,
+              storeScannedAt: po.storeScan?.time,
               supervisorName: po.supervisorScan?.officer,
               supervisorScannedAt: po.supervisorScan?.time,
-              notes: (po.supervisorScan?.note ? `${po.supervisorScan.note} | ` : '') + (po.gateInwardScan?.note || po.status || 'Inward entry registered at Gate.'),
+              notes: (po.supervisorScan?.note ? `${po.supervisorScan.note} | ` : '') + (po.storeScan?.note ? `[Store] ${po.storeScan.note} | ` : '') + (po.gateInwardScan?.note || po.status || 'Inward entry registered at Gate.'),
             });
           }
         }
@@ -197,7 +208,7 @@ export const GateHomeScreen: React.FC = () => {
     // 3. Production RGPs from Railway database that have scans
     if (trackingData?.rgps) {
       for (const rgp of trackingData.rgps) {
-        if (rgp.gateOutScan || rgp.gateInScan || rgp.supervisorScan) {
+        if (rgp.gateOutScan || rgp.gateInScan || rgp.storeScan || rgp.supervisorScan) {
           const rgpKey = (rgp.rgpNumber || '').toUpperCase();
           if (!seenKeys.has(rgpKey)) {
             seenKeys.add(rgpKey);
@@ -215,10 +226,14 @@ export const GateHomeScreen: React.FC = () => {
               assignedSupervisorName: 'Sanjay',
               status: rgp.currentStage === 'CLOSED'
                 ? 'picked_by_supervisor'
+                : rgp.currentStage === 'AT_STORE' || rgp.storeScan
+                ? 'received_by_store'
                 : (rgp.currentStage === 'PARTIAL_RECEIVED' ? 'received_by_supervisor' : (rgp.gateInScan ? 'with_gate_person' : 'gate_out')),
+              storeOperatorName: rgp.storeScan?.officer,
+              storeScannedAt: rgp.storeScan?.time,
               supervisorName: rgp.supervisorScan?.officer,
               supervisorScannedAt: rgp.supervisorScan?.time,
-              notes: (rgp.supervisorScan?.note ? `${rgp.supervisorScan.note} | ` : '') + (rgp.gateInScan?.note || rgp.gateOutScan?.note || rgp.status || 'RGP movement registered at Gate.'),
+              notes: (rgp.supervisorScan?.note ? `${rgp.supervisorScan.note} | ` : '') + (rgp.storeScan?.note ? `[Store] ${rgp.storeScan.note} | ` : '') + (rgp.gateInScan?.note || rgp.gateOutScan?.note || rgp.status || 'RGP movement registered at Gate.'),
             });
           }
         }
@@ -231,7 +246,11 @@ export const GateHomeScreen: React.FC = () => {
   const pendingRecords = useMemo(
     () =>
       liveRecords.filter(
-        (r) => r.status === 'with_gate_person' || r.status === 'arrived_at_gate' || r.status === 'gate_out'
+        (r) =>
+          r.status === 'with_gate_person' ||
+          r.status === 'arrived_at_gate' ||
+          r.status === 'gate_out' ||
+          r.status === 'received_by_store'
       ),
     [liveRecords]
   );
