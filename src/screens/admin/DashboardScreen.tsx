@@ -4,6 +4,7 @@ import {
   Alert,
   Dimensions,
   Modal,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -15,6 +16,7 @@ import {
 } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
+import DateTimePicker, { DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { BarChart, PieChart } from 'react-native-gifted-charts';
 import { dashboardApi, notificationsApi } from '../../api/endpoints';
 import { useToast } from '../../components/Toast';
@@ -46,6 +48,48 @@ export const DashboardScreen: React.FC = () => {
   const [poToStop, setPoToStop] = useState('');
   const [clearTokensToggle, setClearTokensToggle] = useState(false);
   const [stoppingAlarm, setStoppingAlarm] = useState(false);
+
+  // Date-wise scan filter ('all' | 'today' | 'yesterday' | 'custom')
+  const [dateMode, setDateMode] = useState<'all' | 'today' | 'yesterday' | 'custom'>('all');
+  const [customDate, setCustomDate] = useState<Date>(new Date());
+  const [showNativePicker, setShowNativePicker] = useState(false);
+  const [webDateModalVisible, setWebDateModalVisible] = useState(false);
+  const [webDateInput, setWebDateInput] = useState(() => new Date().toISOString().slice(0, 10));
+
+  const formatLocalYmd = (d: Date) => {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  };
+
+  const selectedDateStr = useMemo(() => {
+    if (dateMode === 'all') return undefined;
+    if (dateMode === 'today') return formatLocalYmd(new Date());
+    if (dateMode === 'yesterday') {
+      const d = new Date();
+      d.setDate(d.getDate() - 1);
+      return formatLocalYmd(d);
+    }
+    return formatLocalYmd(customDate);
+  }, [dateMode, customDate]);
+
+  const handleOpenCustomDate = () => {
+    if (Platform.OS === 'web') {
+      setWebDateInput(selectedDateStr || formatLocalYmd(new Date()));
+      setWebDateModalVisible(true);
+    } else {
+      setShowNativePicker(true);
+    }
+  };
+
+  const handleNativeDateChange = (event: DateTimePickerEvent, picked?: Date) => {
+    setShowNativePicker(false);
+    if (event.type === 'set' && picked) {
+      setCustomDate(picked);
+      setDateMode('custom');
+    }
+  };
 
   const handleQuickStopAll = () => {
     Alert.alert(
@@ -102,8 +146,9 @@ export const DashboardScreen: React.FC = () => {
   };
 
   const { data, isLoading, isError, error, refetch, isRefetching } = useQuery({
-    queryKey: ['dashboardSummary'],
-    queryFn: dashboardApi.getSummary,
+    queryKey: ['dashboardSummary', selectedDateStr ?? 'all'],
+    queryFn: () => dashboardApi.getSummary(selectedDateStr),
+    placeholderData: (prev) => prev,
     retry: 1,
   });
 
@@ -259,7 +304,162 @@ export const DashboardScreen: React.FC = () => {
         </View>
       )}
 
-      <SectionHeader title="System Overview" />
+      <SectionHeader
+        title={
+          dateMode === 'today'
+            ? "Today's Scans Overview"
+            : dateMode === 'yesterday'
+            ? "Yesterday's Scans Overview"
+            : dateMode === 'custom' && selectedDateStr
+            ? `Scans Overview (${formatShortDate(selectedDateStr)})`
+            : 'System Overview'
+        }
+      />
+
+      {/* Date-wise Scan Filter Chips */}
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.dateFilterRow}
+        style={{ marginBottom: 12 }}
+      >
+        {(
+          [
+            { id: 'all', label: 'All Time', icon: 'infinite-outline' },
+            { id: 'today', label: 'Today', icon: 'today-outline' },
+            { id: 'yesterday', label: 'Yesterday', icon: 'time-outline' },
+          ] as const
+        ).map((chip) => {
+          const active = dateMode === chip.id;
+          return (
+            <Pressable
+              key={chip.id}
+              onPress={() => setDateMode(chip.id)}
+              style={[
+                styles.dateChip,
+                {
+                  backgroundColor: active ? palette.primary : colors.surface,
+                  borderColor: active ? palette.primary : colors.border,
+                },
+              ]}
+            >
+              <Ionicons
+                name={chip.icon}
+                size={14}
+                color={active ? '#FFFFFF' : colors.textSecondary}
+              />
+              <Text
+                style={[
+                  styles.dateChipText,
+                  { color: active ? '#FFFFFF' : colors.text },
+                ]}
+              >
+                {chip.label}
+              </Text>
+            </Pressable>
+          );
+        })}
+
+        <Pressable
+          onPress={handleOpenCustomDate}
+          style={[
+            styles.dateChip,
+            {
+              backgroundColor: dateMode === 'custom' ? palette.primary : colors.surface,
+              borderColor: dateMode === 'custom' ? palette.primary : colors.border,
+            },
+          ]}
+        >
+          <Ionicons
+            name="calendar-outline"
+            size={14}
+            color={dateMode === 'custom' ? '#FFFFFF' : palette.primary}
+          />
+          <Text
+            style={[
+              styles.dateChipText,
+              { color: dateMode === 'custom' ? '#FFFFFF' : colors.text },
+            ]}
+          >
+            {dateMode === 'custom' && selectedDateStr ? formatShortDate(selectedDateStr) : 'Pick Date'}
+          </Text>
+        </Pressable>
+      </ScrollView>
+
+      {showNativePicker && Platform.OS !== 'web' && (
+        <DateTimePicker
+          value={customDate}
+          mode="date"
+          display="default"
+          maximumDate={new Date()}
+          onChange={handleNativeDateChange}
+        />
+      )}
+
+      {/* Web Specific Date Picker Modal */}
+      <Modal
+        visible={webDateModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setWebDateModalVisible(false)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={[styles.modalCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
+              <Text style={[styles.modalTitle, { color: colors.text }]}>Select Scan Date</Text>
+              <Pressable onPress={() => setWebDateModalVisible(false)} hitSlop={8}>
+                <Ionicons name="close" size={20} color={colors.textSecondary} />
+              </Pressable>
+            </View>
+            <Text style={[styles.modalDesc, { color: colors.textSecondary }]}>
+              Enter date in YYYY-MM-DD format (e.g. {formatLocalYmd(new Date())})
+            </Text>
+            <TextInput
+              value={webDateInput}
+              onChangeText={setWebDateInput}
+              placeholder="YYYY-MM-DD"
+              placeholderTextColor={colors.textSecondary}
+              style={[
+                styles.modalInput,
+                {
+                  color: colors.text,
+                  borderColor: colors.border,
+                  backgroundColor: isDark ? '#1E293B' : '#F8FAFC',
+                },
+              ]}
+            />
+            <View style={[styles.alarmControlBtnRow, { marginTop: 8 }]}>
+              <Pressable
+                onPress={() => setWebDateModalVisible(false)}
+                style={[styles.alarmBtnSecondary, { borderColor: colors.border, backgroundColor: colors.surface }]}
+              >
+                <Text style={[styles.alarmBtnSecondaryText, { color: colors.textSecondary }]}>Cancel</Text>
+              </Pressable>
+              <Pressable
+                onPress={() => {
+                  const trimmed = webDateInput.trim();
+                  if (!/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+                    Alert.alert('Invalid Date', 'Please enter date as YYYY-MM-DD');
+                    return;
+                  }
+                  const parsed = new Date(`${trimmed}T00:00:00`);
+                  if (Number.isNaN(parsed.getTime())) {
+                    Alert.alert('Invalid Date', 'Please enter a valid calendar date');
+                    return;
+                  }
+                  setCustomDate(parsed);
+                  setDateMode('custom');
+                  setWebDateModalVisible(false);
+                }}
+                style={[styles.alarmBtnPrimary, { backgroundColor: palette.primary }]}
+              >
+                <Ionicons name="checkmark" size={16} color="#FFFFFF" />
+                <Text style={styles.alarmBtnPrimaryText}>Apply Date</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
 
       {/* 4 StatCards Grid */}
       <View style={styles.statsGrid}>
@@ -589,7 +789,17 @@ export const DashboardScreen: React.FC = () => {
       </Card>
 
       {/* Recent Activity */}
-      <SectionHeader title="Recent Activity" />
+      <SectionHeader
+        title={
+          dateMode === 'today'
+            ? "Today's Scans"
+            : dateMode === 'yesterday'
+            ? "Yesterday's Scans"
+            : dateMode === 'custom' && selectedDateStr
+            ? `Scans on ${formatShortDate(selectedDateStr)}`
+            : 'Recent Activity'
+        }
+      />
       <Card padding={8} style={styles.recentCard}>
         {recent && recent.length ? (
           recent.map((scan, index) => (
@@ -883,5 +1093,24 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingVertical: 4,
+  },
+  dateFilterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 2,
+  },
+  dateChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  dateChipText: {
+    fontSize: 12.5,
+    fontWeight: '700',
   },
 });

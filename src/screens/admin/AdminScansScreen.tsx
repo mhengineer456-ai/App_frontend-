@@ -6,8 +6,10 @@ import {
   Platform,
   Pressable,
   RefreshControl,
+  ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -53,7 +55,25 @@ export const AdminScansScreen: React.FC = () => {
   const [userFilter, setUserFilter] = useState<number | 'all'>('all');
   const [fromDate, setFromDate] = useState<Date | null>(null);
   const [toDate, setToDate] = useState<Date | null>(null);
-  const [showDatePicker, setShowDatePicker] = useState<'from' | 'to' | null>(null);
+  const [showDatePicker, setShowDatePicker] = useState<'from' | 'to' | 'quick' | null>(null);
+  const [quickDateMode, setQuickDateMode] = useState<'all' | 'today' | 'yesterday' | 'custom'>('all');
+  const [webDateModalVisible, setWebDateModalVisible] = useState(false);
+  const [webDateInput, setWebDateInput] = useState(() => new Date().toISOString().slice(0, 10));
+
+  const applySingleDayFilter = (d: Date | null, mode: 'all' | 'today' | 'yesterday' | 'custom') => {
+    setQuickDateMode(mode);
+    if (!d) {
+      setFromDate(null);
+      setToDate(null);
+      return;
+    }
+    const start = new Date(d);
+    start.setHours(0, 0, 0, 0);
+    const end = new Date(d);
+    end.setHours(23, 59, 59, 999);
+    setFromDate(start);
+    setToDate(end);
+  };
 
   // Fetch users for user filter
   const { data: usersData } = useQuery({
@@ -174,12 +194,31 @@ export const AdminScansScreen: React.FC = () => {
       });
     }
 
+    if (quickDateMode !== 'all' && fromDate && toDate) {
+      const fromMs = fromDate.getTime();
+      const toMs = toDate.getTime();
+      const inRange = (iso?: string | null) => {
+        if (!iso) return false;
+        const t = new Date(iso).getTime();
+        return !Number.isNaN(t) && t >= fromMs && t <= toMs;
+      };
+      combined = combined.filter((it: any) =>
+        inRange(it.gateInwardScan?.createdAt) ||
+        inRange(it.gateOutScan?.createdAt) ||
+        inRange(it.gateInScan?.createdAt) ||
+        inRange(it.storeScan?.createdAt) ||
+        inRange(it.supervisorScan?.createdAt) ||
+        inRange(it.updatedAt) ||
+        inRange(it.createdAt)
+      );
+    }
+
     if (trackerFilter === 'po') return combined.filter((it) => it.itemType === 'PO');
     if (trackerFilter === 'rgp') return combined.filter((it) => it.itemType === 'RGP');
     if (trackerFilter === 'active') return combined.filter((it) => it.currentStage !== 'CLOSED');
     if (trackerFilter === 'closed') return combined.filter((it) => it.currentStage === 'CLOSED');
     return combined;
-  }, [trackingSummary, trackerFilter, searchQuery]);
+  }, [trackingSummary, trackerFilter, searchQuery, quickDateMode, fromDate, toDate]);
 
   // Handle manual Close PO
   const handleClosePo = (poNumber: string) => {
@@ -371,6 +410,170 @@ export const AdminScansScreen: React.FC = () => {
           <Ionicons name="document-text-outline" size={18} color={colors.primary} />
         </Pressable>
       </View>
+
+      {/* Quick Date-Wise Filter Bar (All Dates / Today / Yesterday / Pick Date) */}
+      {activeTab !== 'components' && (
+        <View style={{ paddingHorizontal: 16, paddingBottom: 8 }}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.quickDateRow}
+          >
+            <Pressable
+              onPress={() => applySingleDayFilter(null, 'all')}
+              style={[
+                styles.quickDateChip,
+                {
+                  backgroundColor: quickDateMode === 'all' ? colors.primary : colors.surface,
+                  borderColor: quickDateMode === 'all' ? colors.primary : colors.border,
+                },
+              ]}
+            >
+              <Text style={[styles.quickDateText, { color: quickDateMode === 'all' ? '#FFFFFF' : colors.text }]}>
+                All Dates
+              </Text>
+            </Pressable>
+
+            <Pressable
+              onPress={() => applySingleDayFilter(new Date(), 'today')}
+              style={[
+                styles.quickDateChip,
+                {
+                  backgroundColor: quickDateMode === 'today' ? colors.primary : colors.surface,
+                  borderColor: quickDateMode === 'today' ? colors.primary : colors.border,
+                },
+              ]}
+            >
+              <Ionicons name="today-outline" size={13} color={quickDateMode === 'today' ? '#FFFFFF' : colors.textSecondary} />
+              <Text style={[styles.quickDateText, { color: quickDateMode === 'today' ? '#FFFFFF' : colors.text }]}>
+                Today
+              </Text>
+            </Pressable>
+
+            <Pressable
+              onPress={() => {
+                const y = new Date();
+                y.setDate(y.getDate() - 1);
+                applySingleDayFilter(y, 'yesterday');
+              }}
+              style={[
+                styles.quickDateChip,
+                {
+                  backgroundColor: quickDateMode === 'yesterday' ? colors.primary : colors.surface,
+                  borderColor: quickDateMode === 'yesterday' ? colors.primary : colors.border,
+                },
+              ]}
+            >
+              <Text style={[styles.quickDateText, { color: quickDateMode === 'yesterday' ? '#FFFFFF' : colors.text }]}>
+                Yesterday
+              </Text>
+            </Pressable>
+
+            <Pressable
+              onPress={() => {
+                if (Platform.OS === 'web') {
+                  setWebDateInput((fromDate || new Date()).toISOString().slice(0, 10));
+                  setWebDateModalVisible(true);
+                } else {
+                  setShowDatePicker('quick');
+                }
+              }}
+              style={[
+                styles.quickDateChip,
+                {
+                  backgroundColor: quickDateMode === 'custom' ? colors.primary : colors.surface,
+                  borderColor: quickDateMode === 'custom' ? colors.primary : colors.border,
+                },
+              ]}
+            >
+              <Ionicons name="calendar-outline" size={13} color={quickDateMode === 'custom' ? '#FFFFFF' : colors.primary} />
+              <Text style={[styles.quickDateText, { color: quickDateMode === 'custom' ? '#FFFFFF' : colors.text }]}>
+                {quickDateMode === 'custom' && fromDate ? formatDateSafe(fromDate, 'MMM d, yyyy') : 'Pick Date'}
+              </Text>
+            </Pressable>
+          </ScrollView>
+        </View>
+      )}
+
+      {showDatePicker === 'quick' && Platform.OS !== 'web' && (
+        <DateTimePicker
+          value={fromDate || new Date()}
+          mode="date"
+          display="default"
+          maximumDate={new Date()}
+          onChange={(event, picked) => {
+            setShowDatePicker(null);
+            if (event.type === 'set' && picked) {
+              applySingleDayFilter(picked, 'custom');
+            }
+          }}
+        />
+      )}
+
+      <Modal
+        visible={webDateModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setWebDateModalVisible(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalContent, { backgroundColor: colors.surface, borderRadius: 16 }]}>
+            <View style={styles.modalHeader}>
+              <Text style={[styles.modalTitle, { color: colors.text, fontSize: 16, fontWeight: '700' }]}>
+                Select Scan Date
+              </Text>
+              <Pressable onPress={() => setWebDateModalVisible(false)}>
+                <Ionicons name="close" size={22} color={colors.textSecondary} />
+              </Pressable>
+            </View>
+            <Text style={{ fontSize: 12, color: colors.textSecondary, marginBottom: 10 }}>
+              Enter date in YYYY-MM-DD format
+            </Text>
+            <TextInput
+              value={webDateInput}
+              onChangeText={setWebDateInput}
+              placeholder="YYYY-MM-DD"
+              placeholderTextColor={colors.textSecondary}
+              style={{
+                borderWidth: 1,
+                borderColor: colors.border,
+                borderRadius: 10,
+                paddingHorizontal: 12,
+                paddingVertical: 10,
+                color: colors.text,
+                fontSize: 14,
+                marginBottom: 14,
+              }}
+            />
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <Button
+                label="Cancel"
+                variant="outline"
+                onPress={() => setWebDateModalVisible(false)}
+                style={{ flex: 1 }}
+              />
+              <Button
+                label="Apply Date"
+                onPress={() => {
+                  const trimmed = webDateInput.trim();
+                  if (!/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+                    Alert.alert('Invalid Date', 'Please enter date as YYYY-MM-DD');
+                    return;
+                  }
+                  const parsed = new Date(`${trimmed}T00:00:00`);
+                  if (Number.isNaN(parsed.getTime())) {
+                    Alert.alert('Invalid Date', 'Please enter a valid calendar date');
+                    return;
+                  }
+                  applySingleDayFilter(parsed, 'custom');
+                  setWebDateModalVisible(false);
+                }}
+                style={{ flex: 1 }}
+              />
+            </View>
+          </View>
+        </View>
+      </Modal>
 
       {/* ===================================================================== */}
       {/* VIEW 1: LIVE PO & RGP TRACKER VIEW                                   */}
@@ -1367,5 +1570,23 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     marginTop: 20,
     marginBottom: 8,
+  },
+  quickDateRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  quickDateChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  quickDateText: {
+    fontSize: 12,
+    fontWeight: '700',
   },
 });

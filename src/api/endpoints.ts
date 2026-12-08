@@ -142,8 +142,10 @@ export const materialsApi = {
 };
 
 export const dashboardApi = {
-  getSummary: async (): Promise<DashboardSummaryResponse> => {
-    const res = await apiClient.get<DashboardSummaryResponse>('/dashboard/summary');
+  getSummary: async (date?: string): Promise<DashboardSummaryResponse> => {
+    const res = await apiClient.get<DashboardSummaryResponse>('/dashboard/summary', {
+      params: date ? { date } : undefined,
+    });
     return res.data;
   },
 };
