@@ -26,9 +26,10 @@ import { GateEntryRecord } from '../../api/types';
 import { socketService } from '../../services/socketService';
 import { DeliveryReceiptTicks } from '../../components/DeliveryReceiptTicks';
 import { NotificationBellButton } from '../../components/NotificationBellButton';
+import { WorkflowProgressBar } from '../../components/WorkflowProgressBar';
 import { generateScansReportHtml, downloadPdfReport } from '../../utils/pdfExport';
 
-type GateFilterTab = 'all' | 'pending' | 'done' | 'issues';
+type GateFilterTab = 'all' | 'pending' | 'in_store' | 'done' | 'issues';
 
 export const GateHomeScreen: React.FC = () => {
   const insets = useSafeAreaInsets();
@@ -249,8 +250,15 @@ export const GateHomeScreen: React.FC = () => {
         (r) =>
           r.status === 'with_gate_person' ||
           r.status === 'arrived_at_gate' ||
-          r.status === 'gate_out' ||
-          r.status === 'received_by_store'
+          r.status === 'gate_out'
+      ),
+    [liveRecords]
+  );
+
+  const inStoreRecords = useMemo(
+    () =>
+      liveRecords.filter(
+        (r) => r.status === 'received_by_store' || r.status === 'with_store_person'
       ),
     [liveRecords]
   );
@@ -278,6 +286,9 @@ export const GateHomeScreen: React.FC = () => {
     switch (activeFilter) {
       case 'pending':
         base = pendingRecords;
+        break;
+      case 'in_store':
+        base = inStoreRecords;
         break;
       case 'done':
         base = doneRecords;
@@ -633,6 +644,28 @@ export const GateHomeScreen: React.FC = () => {
         </Pressable>
 
         <Pressable
+          onPress={() => setActiveFilter('in_store')}
+          style={[
+            styles.filterPill,
+            activeFilter === 'in_store' && [styles.filterPillActive, { backgroundColor: '#7C3AED' }],
+          ]}
+        >
+          <Ionicons
+            name="file-tray-full-outline"
+            size={12}
+            color={activeFilter === 'in_store' ? '#FFFFFF' : '#7C3AED'}
+          />
+          <Text
+            style={[
+              styles.filterPillText,
+              { color: activeFilter === 'in_store' ? '#FFFFFF' : '#7C3AED' },
+            ]}
+          >
+            In Store ({inStoreRecords.length})
+          </Text>
+        </Pressable>
+
+        <Pressable
           onPress={() => setActiveFilter('done')}
           style={[
             styles.filterPill,
@@ -772,6 +805,16 @@ export const GateHomeScreen: React.FC = () => {
               <Text style={[styles.itemTitle, { color: colors.text }]} numberOfLines={2}>
                 {item.materialName}
               </Text>
+
+              {/* 3-Step Visual Workflow Progress Bar */}
+              <WorkflowProgressBar
+                gateDone={!!item.gateScannedAt || isWithGate || item.status === 'received_by_store' || isReceived || isPickedUp}
+                gateOfficer={item.gateOperatorName}
+                storeDone={item.status === 'received_by_store' || !!item.storeOperatorName}
+                storeOfficer={item.storeOperatorName}
+                supervisorDone={isPickedUp || isReceived || !!item.supervisorName}
+                supervisorName={item.supervisorName || effectiveSupervisor}
+              />
 
               {/* Compact Glanceable Info Grid with Small Icons */}
               <View style={[styles.infoGrid, { backgroundColor: colors.surfaceSubtle }]}>

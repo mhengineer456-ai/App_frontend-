@@ -26,8 +26,9 @@ import { socketService } from '../../services/socketService';
 import { DeliveryReceiptTicks } from '../../components/DeliveryReceiptTicks';
 import { NotificationBellButton } from '../../components/NotificationBellButton';
 import { BackButton } from '../../components/BackButton';
+import { WorkflowProgressBar } from '../../components/WorkflowProgressBar';
 
-type StoreFilterTab = 'awaiting' | 'in_store' | 'all';
+type StoreFilterTab = 'awaiting' | 'in_store' | 'completed' | 'all';
 
 export const StoreHomeScreen: React.FC = () => {
   const insets = useSafeAreaInsets();
@@ -277,11 +278,13 @@ export const StoreHomeScreen: React.FC = () => {
         return awaitingCollection;
       case 'in_store':
         return inStoreParcels;
+      case 'completed':
+        return completedParcels;
       case 'all':
       default:
         return liveRecords;
     }
-  }, [activeFilter, awaitingCollection, inStoreParcels, liveRecords]);
+  }, [activeFilter, awaitingCollection, inStoreParcels, completedParcels, liveRecords]);
 
   return (
     <View style={[styles.container, { backgroundColor: colors.surfaceSubtle, paddingTop: insets.top }]}>
@@ -396,10 +399,10 @@ export const StoreHomeScreen: React.FC = () => {
           </Pressable>
 
           <Pressable
-            onPress={() => setActiveFilter('all')}
+            onPress={() => setActiveFilter('completed')}
             style={[
               styles.metricCard,
-              { backgroundColor: colors.surface, borderColor: activeFilter === 'all' ? '#16A34A' : colors.border },
+              { backgroundColor: colors.surface, borderColor: activeFilter === 'completed' ? '#16A34A' : colors.border },
             ]}
           >
             <View style={styles.metricHeader}>
@@ -448,6 +451,23 @@ export const StoreHomeScreen: React.FC = () => {
               ]}
             >
               In Store ({inStoreParcels.length})
+            </Text>
+          </Pressable>
+
+          <Pressable
+            onPress={() => setActiveFilter('completed')}
+            style={[
+              styles.tabPill,
+              activeFilter === 'completed' && { backgroundColor: '#16A34A', borderColor: '#16A34A' },
+            ]}
+          >
+            <Text
+              style={[
+                styles.tabText,
+                { color: activeFilter === 'completed' ? '#FFFFFF' : colors.textSecondary },
+              ]}
+            >
+              Done ({completedParcels.length})
             </Text>
           </Pressable>
 
@@ -552,6 +572,16 @@ export const StoreHomeScreen: React.FC = () => {
                   <Text style={[styles.materialTitle, { color: colors.text }]} numberOfLines={2}>
                     {item.materialName}
                   </Text>
+
+                  {/* 3-Step Visual Workflow Progress Bar */}
+                  <WorkflowProgressBar
+                    gateDone={!!item.gateScannedAt || isInStore || isClosed}
+                    gateOfficer={item.gateOperatorName}
+                    storeDone={isInStore || !!item.storeOperatorName}
+                    storeOfficer={item.storeOperatorName}
+                    supervisorDone={isClosed || !!item.supervisorName}
+                    supervisorName={item.supervisorName || item.assignedSupervisorName}
+                  />
 
                   {/* Details Grid */}
                   <View style={[styles.detailsBox, { backgroundColor: colors.surfaceSubtle }]}>
