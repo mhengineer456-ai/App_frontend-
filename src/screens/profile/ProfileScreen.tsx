@@ -1,10 +1,14 @@
 import React, { useState } from 'react';
 import {
+  ActivityIndicator,
+  Alert,
   Modal,
   Pressable,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -12,7 +16,7 @@ import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useNavigation } from '@react-navigation/native';
-import { authApi } from '../../api/endpoints';
+import { authApi, notificationsApi } from '../../api/endpoints';
 import { getErrorMessage } from '../../api/client';
 import { useAuthStore } from '../../store/authStore';
 import { useThemeStore, ThemeMode } from '../../store/themeStore';
@@ -48,6 +52,66 @@ export const ProfileScreen: React.FC = () => {
   const [logoutModalVisible, setLogoutModalVisible] = useState(false);
   const [passwordModalVisible, setPasswordModalVisible] = useState(false);
   const [changingPassword, setChangingPassword] = useState(false);
+
+  // Admin Alarm & PO Token Stop Controls
+  const [alarmModalVisible, setAlarmModalVisible] = useState(false);
+  const [poToStop, setPoToStop] = useState('');
+  const [clearTokensToggle, setClearTokensToggle] = useState(false);
+  const [stoppingAlarm, setStoppingAlarm] = useState(false);
+
+  const handleQuickStopAll = () => {
+    Alert.alert(
+      'Stop All Active Alarms?',
+      'This will immediately silence all ringing alarms and clear pending alarm notifications across every user device.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Stop All Alarms',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              setStoppingAlarm(true);
+              const res = await notificationsApi.adminStopAlarm({ clearPushTokens: false });
+              showToast({
+                message: res.message || 'All alarms stopped across all devices',
+                type: 'success',
+              });
+            } catch (err: any) {
+              Alert.alert('Error', err?.message || 'Failed to stop alarms');
+            } finally {
+              setStoppingAlarm(false);
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  const handleStopSpecificPo = async () => {
+    const targetPo = poToStop.trim();
+    if (!targetPo && !clearTokensToggle) {
+      Alert.alert('Enter PO Number', 'Please enter a PO / Lot Number (e.g. ZIP-3, PO-11030, 65031) or enable Clear Push Tokens.');
+      return;
+    }
+    try {
+      setStoppingAlarm(true);
+      const res = await notificationsApi.adminStopAlarm({
+        poNumber: targetPo || undefined,
+        clearPushTokens: clearTokensToggle,
+      });
+      setAlarmModalVisible(false);
+      setPoToStop('');
+      setClearTokensToggle(false);
+      showToast({
+        message: `${res.message}${res.clearedTokens ? ` (Cleared ${res.clearedTokens} tokens)` : ''}`,
+        type: 'success',
+      });
+    } catch (err: any) {
+      Alert.alert('Error', err?.message || 'Unable to stop PO alarm');
+    } finally {
+      setStoppingAlarm(false);
+    }
+  };
 
   const handleSwitchPanel = async (targetRole: 'gate' | 'store' | 'supervisor' | 'admin', fallbackName: string) => {
     if (!user) return;
@@ -349,6 +413,166 @@ export const ProfileScreen: React.FC = () => {
             </Pressable>
           </View>
         </Card>
+      )}
+
+      {/* 3b. Admin Quick Controls (Component Lots & Alarm Stop) */}
+      {isAdmin && (
+        <>
+          <Pressable
+            onPress={() => navigation.navigate('ScansTab')}
+            style={[
+              styles.adminBannerCard,
+              {
+                backgroundColor: isDark ? '#1E293B' : '#EFF6FF',
+                borderColor: isDark ? '#3B82F6' : '#BFDBFE',
+              },
+            ]}
+          >
+            <View style={styles.adminBannerIcon}>
+              <Ionicons name="layers" size={20} color="#2563EB" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.adminBannerTitle, { color: colors.text }]}>
+                Component Lots & Details
+              </Text>
+              <Text style={[styles.adminBannerSubtitle, { color: colors.textSecondary }]}>
+                Accessories, POs, pieces, supervisor verification & aging
+              </Text>
+            </View>
+            <View style={styles.adminBannerAction}>
+              <Text style={styles.adminBannerActionText}>View</Text>
+              <Ionicons name="chevron-forward" size={14} color="#2563EB" />
+            </View>
+          </Pressable>
+
+          <View
+            style={[
+              styles.alarmControlCard,
+              {
+                backgroundColor: isDark ? 'rgba(220, 38, 38, 0.12)' : '#FEF2F2',
+                borderColor: isDark ? '#EF4444' : '#FECACA',
+              },
+            ]}
+          >
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <View style={styles.alarmControlIcon}>
+                <Ionicons name="notifications-off" size={20} color="#DC2626" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.adminBannerTitle, { color: colors.text }]}>
+                  Stop PO Alarm & Clear Tokens
+                </Text>
+                <Text style={[styles.adminBannerSubtitle, { color: colors.textSecondary }]}>
+                  Silence ringing alarms or mute a cancelled PO across all users
+                </Text>
+              </View>
+            </View>
+            <View style={styles.alarmControlBtnRow}>
+              <Pressable
+                onPress={handleQuickStopAll}
+                disabled={stoppingAlarm}
+                style={[styles.alarmBtnPrimary, { backgroundColor: '#DC2626' }]}
+              >
+                {stoppingAlarm ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                ) : (
+                  <>
+                    <Ionicons name="stop-circle" size={16} color="#FFFFFF" />
+                    <Text style={styles.alarmBtnPrimaryText}>Stop All Alarms</Text>
+                  </>
+                )}
+              </Pressable>
+              <Pressable
+                onPress={() => setAlarmModalVisible(true)}
+                disabled={stoppingAlarm}
+                style={[
+                  styles.alarmBtnSecondary,
+                  {
+                    backgroundColor: isDark ? '#1E293B' : '#FFFFFF',
+                    borderColor: '#DC2626',
+                  },
+                ]}
+              >
+                <Ionicons name="options-outline" size={16} color="#DC2626" />
+                <Text style={styles.alarmBtnSecondaryText}>Stop PO / Token</Text>
+              </Pressable>
+            </View>
+          </View>
+
+          {/* Modal: Stop Specific PO Alarm or Clear FCM Push Tokens */}
+          <Modal
+            visible={alarmModalVisible}
+            transparent
+            animationType="fade"
+            onRequestClose={() => setAlarmModalVisible(false)}
+          >
+            <View style={styles.modalOverlay}>
+              <View style={[styles.modalContent, { backgroundColor: colors.surface }]}>
+                <View style={styles.modalHeader}>
+                  <Text style={[styles.modalTitle, { color: colors.text }]}>
+                    Stop PO Alarm / Mute Token
+                  </Text>
+                  <Pressable onPress={() => setAlarmModalVisible(false)} hitSlop={8}>
+                    <Ionicons name="close" size={22} color={colors.textSecondary} />
+                  </Pressable>
+                </View>
+                <Text style={[styles.alarmModalDesc, { color: colors.textSecondary }]}>
+                  Enter the PO or Lot number (e.g. PO-11030, ZIP-3, 65031) to stop its alarm and block future notifications for all users.
+                </Text>
+                <TextInput
+                  value={poToStop}
+                  onChangeText={setPoToStop}
+                  placeholder="e.g. PO-11030 or ZIP-3"
+                  placeholderTextColor={colors.textSecondary}
+                  autoCapitalize="characters"
+                  style={[
+                    styles.alarmModalInput,
+                    {
+                      color: colors.text,
+                      borderColor: colors.border,
+                      backgroundColor: isDark ? '#0F172A' : '#F8FAFC',
+                    },
+                  ]}
+                />
+                <View style={styles.alarmSwitchRow}>
+                  <View style={{ flex: 1, marginRight: 10 }}>
+                    <Text style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>
+                      Also Clear Device Push Tokens
+                    </Text>
+                    <Text style={{ fontSize: 11, color: colors.textSecondary }}>
+                      Deletes saved tokens from fcm_tokens_app across devices
+                    </Text>
+                  </View>
+                  <Switch
+                    value={clearTokensToggle}
+                    onValueChange={setClearTokensToggle}
+                    trackColor={{ false: '#CBD5E1', true: '#FCA5A5' }}
+                    thumbColor={clearTokensToggle ? '#DC2626' : '#F1F5F9'}
+                  />
+                </View>
+                <View style={{ flexDirection: 'row', gap: 10, marginTop: 14 }}>
+                  <Pressable
+                    onPress={() => setAlarmModalVisible(false)}
+                    style={[styles.alarmBtnSecondary, { flex: 1, borderColor: colors.border }]}
+                  >
+                    <Text style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>Cancel</Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={handleStopSpecificPo}
+                    disabled={stoppingAlarm}
+                    style={[styles.alarmBtnPrimary, { flex: 1, backgroundColor: '#DC2626' }]}
+                  >
+                    {stoppingAlarm ? (
+                      <ActivityIndicator size="small" color="#FFFFFF" />
+                    ) : (
+                      <Text style={styles.alarmBtnPrimaryText}>Stop Now</Text>
+                    )}
+                  </Pressable>
+                </View>
+              </View>
+            </View>
+          </Modal>
+        </>
       )}
 
       {/* 4. Smart PO Alert & Alarm Settings */}
@@ -810,5 +1034,115 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 12,
     marginTop: 8,
+  },
+  adminBannerCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 14,
+    borderRadius: 14,
+    borderWidth: 1,
+    marginBottom: 14,
+  },
+  adminBannerIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 11,
+    backgroundColor: 'rgba(37, 99, 235, 0.14)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  adminBannerTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  adminBannerSubtitle: {
+    fontSize: 11.5,
+    marginTop: 2,
+    lineHeight: 16,
+  },
+  adminBannerAction: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    backgroundColor: 'rgba(37, 99, 235, 0.1)',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+  },
+  adminBannerActionText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#2563EB',
+  },
+  alarmControlCard: {
+    padding: 14,
+    borderRadius: 14,
+    borderWidth: 1,
+    marginBottom: 14,
+    gap: 12,
+  },
+  alarmControlIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 11,
+    backgroundColor: 'rgba(220, 38, 38, 0.14)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  alarmControlBtnRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  alarmBtnPrimary: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+  },
+  alarmBtnPrimaryText: {
+    fontSize: 12.5,
+    fontWeight: '800',
+    color: '#FFFFFF',
+  },
+  alarmBtnSecondary: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    borderWidth: 1,
+  },
+  alarmBtnSecondaryText: {
+    fontSize: 12.5,
+    fontWeight: '800',
+    color: '#DC2626',
+  },
+  alarmModalDesc: {
+    fontSize: 12.5,
+    lineHeight: 18,
+    marginBottom: 12,
+  },
+  alarmModalInput: {
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 14,
+    fontWeight: '600',
+    marginBottom: 12,
+  },
+  alarmSwitchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 4,
   },
 });
