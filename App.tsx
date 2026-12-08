@@ -19,6 +19,7 @@ import { ToastProvider } from './src/components/Toast';
 import { OfflineBanner } from './src/components/OfflineBanner';
 import { RealtimeAlertModal } from './src/components/RealtimeAlertModal';
 import { GeofenceGuard } from './src/components/GeofenceGuard';
+import { ErrorBoundary } from './src/components/ErrorBoundary';
 import { initOneSignal } from './src/utils/notifications';
 import { queryClient } from './src/api/queryClient';
 
@@ -56,19 +57,21 @@ export default function App() {
   }
 
   return (
-    <SafeAreaProvider>
-      <QueryClientProvider client={queryClient}>
-        <ToastProvider>
-          <NavigationContainer ref={navigationRef}>
-            <StatusBar style={isDark ? 'light' : 'dark'} />
-            <GeofenceGuard>
-              <OfflineBanner />
-              <RealtimeAlertModal />
-              <RootNavigator />
-            </GeofenceGuard>
-          </NavigationContainer>
-        </ToastProvider>
-      </QueryClientProvider>
-    </SafeAreaProvider>
+    <ErrorBoundary>
+      <SafeAreaProvider>
+        <QueryClientProvider client={queryClient}>
+          <ToastProvider>
+            <NavigationContainer ref={navigationRef}>
+              <StatusBar style={isDark ? 'light' : 'dark'} />
+              <GeofenceGuard>
+                <OfflineBanner />
+                <RealtimeAlertModal />
+                <RootNavigator />
+              </GeofenceGuard>
+            </NavigationContainer>
+          </ToastProvider>
+        </QueryClientProvider>
+      </SafeAreaProvider>
+    </ErrorBoundary>
   );
 }
