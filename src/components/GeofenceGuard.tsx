@@ -34,6 +34,8 @@ export const GeofenceGuard: React.FC<{ children: React.ReactNode }> = ({ childre
   const { colors, isDark } = useAppTheme();
   const [status, setStatus] = useState<GeofenceStatus>('checking');
   const statusRef = React.useRef<GeofenceStatus>('checking');
+  const isCheckingRef = React.useRef<boolean>(false);
+  const lastCheckAtRef = React.useRef<number>(0);
   const [distanceMeters, setDistanceMeters] = useState<number | null>(null);
   const [errorMsg, setErrorMsg] = useState<string>('');
 
@@ -43,8 +45,19 @@ export const GeofenceGuard: React.FC<{ children: React.ReactNode }> = ({ childre
   }, []);
 
   const checkLocation = useCallback(async (silent = false) => {
-    if (!silent) updateStatus('checking');
-    if (!silent) setErrorMsg('');
+    if (isCheckingRef.current) return;
+    const now = Date.now();
+    // Throttle background/silent checks to at most once every 60 seconds
+    if (silent && now - lastCheckAtRef.current < 60000) {
+      return;
+    }
+
+    isCheckingRef.current = true;
+    lastCheckAtRef.current = now;
+    if (!silent) {
+      updateStatus('checking');
+      setErrorMsg('');
+    }
 
     try {
       if (Platform.OS === 'web') {
@@ -57,15 +70,16 @@ export const GeofenceGuard: React.FC<{ children: React.ReactNode }> = ({ childre
         }
         const pos = await new Promise<GeolocationPosition>((resolve, reject) => {
           navigator.geolocation.getCurrentPosition(resolve, reject, {
-            enableHighAccuracy: true,
-            timeout: 12000,
-            maximumAge: 15000,
+            enableHighAccuracy: false,
+            timeout: 10000,
+            maximumAge: 60000,
           });
         });
         const dist = Math.round(
           getDistanceMeters(pos.coords.latitude, pos.coords.longitude, FACTORY_LAT, FACTORY_LNG)
         );
-        const nextStatus: GeofenceStatus = dist <= ALLOWED_RADIUS_METERS ? 'allowed' : 'outside';
+        const limit = statusRef.current === 'allowed' ? ALLOWED_RADIUS_METERS + 50 : ALLOWED_RADIUS_METERS;
+        const nextStatus: GeofenceStatus = dist <= limit ? 'allowed' : 'outside';
         if (!silent || nextStatus !== 'allowed') {
           setDistanceMeters(dist);
         }
@@ -79,12 +93,23 @@ export const GeofenceGuard: React.FC<{ children: React.ReactNode }> = ({ childre
         return;
       }
 
+      // Fast path: check cached last-known position first so app opens instantly
+      const lastKnown = await Location.getLastKnownPositionAsync({ maxAge: 120000 }).catch(() => null);
+      if (lastKnown && !(lastKnown as any).mocked) {
+        const fastDist = Math.round(
+          getDistanceMeters(lastKnown.coords.latitude, lastKnown.coords.longitude, FACTORY_LAT, FACTORY_LNG)
+        );
+        if (fastDist <= ALLOWED_RADIUS_METERS && statusRef.current === 'checking') {
+          updateStatus('allowed');
+        }
+      }
+
       let loc = await Location.getCurrentPositionAsync({
-        accuracy: Location.Accuracy.High,
+        accuracy: Location.Accuracy.Balanced,
       }).catch(() => null);
 
       if (!loc) {
-        loc = await Location.getLastKnownPositionAsync().catch(() => null);
+        loc = lastKnown || (await Location.getLastKnownPositionAsync().catch(() => null));
       }
 
       if (!loc) {
@@ -103,7 +128,8 @@ export const GeofenceGuard: React.FC<{ children: React.ReactNode }> = ({ childre
       const dist = Math.round(
         getDistanceMeters(loc.coords.latitude, loc.coords.longitude, FACTORY_LAT, FACTORY_LNG)
       );
-      const nextStatus: GeofenceStatus = dist <= ALLOWED_RADIUS_METERS ? 'allowed' : 'outside';
+      const limit = statusRef.current === 'allowed' ? ALLOWED_RADIUS_METERS + 50 : ALLOWED_RADIUS_METERS;
+      const nextStatus: GeofenceStatus = dist <= limit ? 'allowed' : 'outside';
       if (!silent || nextStatus !== 'allowed') {
         setDistanceMeters(dist);
       }
@@ -115,6 +141,8 @@ export const GeofenceGuard: React.FC<{ children: React.ReactNode }> = ({ childre
         updateStatus('error');
         setErrorMsg(err?.message || 'Unable to verify your location.');
       }
+    } finally {
+      isCheckingRef.current = false;
     }
   }, [updateStatus]);
 
@@ -129,7 +157,7 @@ export const GeofenceGuard: React.FC<{ children: React.ReactNode }> = ({ childre
 
     const interval = setInterval(() => {
       checkLocation(true);
-    }, 30000);
+    }, 120000);
 
     return () => {
       sub.remove();
@@ -137,12 +165,18 @@ export const GeofenceGuard: React.FC<{ children: React.ReactNode }> = ({ childre
     };
   }, [checkLocation]);
 
-  if (status === 'allowed') {
-    return <>{children}</>;
-  }
-
   return (
-    <View style={[styles.container, { backgroundColor: isDark ? '#0F172A' : '#F8FAFC' }]}>
+    <View style={{ flex: 1 }}>
+      {children}
+
+      {status !== 'allowed' && (
+        <View
+          style={[
+            StyleSheet.absoluteFill,
+            styles.container,
+            { backgroundColor: isDark ? '#0F172A' : '#F8FAFC', zIndex: 9999 },
+          ]}
+        >
       <View
         style={[
           styles.card,
@@ -212,7 +246,9 @@ export const GeofenceGuard: React.FC<{ children: React.ReactNode }> = ({ childre
             )}
           </View>
         )}
-      </View>
+          </View>
+        </View>
+      )}
     </View>
   );
 };
