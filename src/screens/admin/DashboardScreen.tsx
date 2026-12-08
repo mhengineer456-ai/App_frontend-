@@ -18,7 +18,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import DateTimePicker, { DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { BarChart, PieChart } from 'react-native-gifted-charts';
-import { dashboardApi, notificationsApi } from '../../api/endpoints';
+import { dashboardApi, notificationsApi, scansApi } from '../../api/endpoints';
 import { useToast } from '../../components/Toast';
 import { useAppTheme } from '../../theme';
 import { palette } from '../../theme/colors';
@@ -152,6 +152,73 @@ export const DashboardScreen: React.FC = () => {
     retry: 1,
   });
 
+  // Also query /scans?from&to when a specific date is picked (works even if Render /dashboard/summary isn't redeployed yet)
+  const needsClientDateFallback = !!selectedDateStr && (data as any)?.selectedDate !== selectedDateStr;
+  const { data: dateScansData, refetch: refetchDateScans, isRefetching: isRefetchingDateScans } = useQuery({
+    queryKey: ['dashboardDateScans', selectedDateStr],
+    enabled: needsClientDateFallback,
+    queryFn: async () => {
+      const start = new Date(`${selectedDateStr}T00:00:00`);
+      const end = new Date(`${selectedDateStr}T23:59:59.999`);
+      return scansApi.getAdminScans({
+        from: start.toISOString(),
+        to: end.toISOString(),
+        limit: 100,
+      });
+    },
+    placeholderData: (prev) => prev,
+    retry: 1,
+  });
+
+  const dateFilteredSummary = useMemo(() => {
+    if (!selectedDateStr || !needsClientDateFallback || !dateScansData?.items) return null;
+    const items = dateScansData.items.filter((item) => {
+      if (!item.createdAt) return false;
+      const d = new Date(item.createdAt);
+      if (Number.isNaN(d.getTime())) return false;
+      return formatLocalYmd(d) === selectedDateStr;
+    });
+
+    const completed = items.filter((s) => s.status === 'completed' || (s.status as string) === 'Closed').length;
+    const inProgress = items.filter((s) => s.status === 'in_progress').length;
+    const pending = items.filter((s) => s.status === 'pending').length;
+
+    const scannerCounts = new Map<string, { id: number; name: string; count: number }>();
+    for (const s of items) {
+      const name = s.scannedByName || 'Gate Officer';
+      const key = `${s.scannedById || name}`;
+      const cur = scannerCounts.get(key);
+      if (cur) {
+        cur.count += 1;
+      } else {
+        scannerCounts.set(key, { id: s.scannedById || scannerCounts.size + 1, name, count: 1 });
+      }
+    }
+    const topScanners = Array.from(scannerCounts.values())
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 5);
+
+    const recent = items.slice(0, 50).map((s) => ({
+      id: s.id,
+      lotNumber: s.lotNumber,
+      status: s.status,
+      createdAt: s.createdAt,
+      scannedByName: s.scannedByName || 'Gate Officer',
+    }));
+
+    return {
+      totals: {
+        total: items.length,
+        completed,
+        inProgress,
+        pending,
+      },
+      perDay: data?.perDay || [],
+      topScanners,
+      recent,
+    };
+  }, [selectedDateStr, needsClientDateFallback, dateScansData, data?.perDay]);
+
   // Calculate local/offline fallback stats seamlessly from trackingStore
   const fallbackSummary = useMemo(() => {
     const totalGate = gateRecords.length;
@@ -224,8 +291,8 @@ export const DashboardScreen: React.FC = () => {
     );
   }
 
-  // Use live data if available, otherwise seamlessly use fallbackSummary
-  const activeData = data || fallbackSummary;
+  // Use dateFilteredSummary when filtering by date on older backend, else live data, else offline fallback
+  const activeData = dateFilteredSummary || data || fallbackSummary;
   const { totals, perDay, topScanners, recent } = activeData;
 
   // Prepare Bar chart data
@@ -267,9 +334,10 @@ export const DashboardScreen: React.FC = () => {
       showsVerticalScrollIndicator={false}
       refreshControl={
         <RefreshControl
-          refreshing={isRefetching}
+          refreshing={isRefetching || isRefetchingDateScans}
           onRefresh={() => {
             refetch();
+            if (needsClientDateFallback) refetchDateScans();
           }}
           tintColor={colors.primary}
           colors={[colors.primary]}
@@ -800,6 +868,76 @@ export const DashboardScreen: React.FC = () => {
             : 'Recent Activity'
         }
       />
+
+      {/* Date Filter Chips right above Recent Activity */}
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.dateFilterRow}
+        style={{ marginBottom: 10 }}
+      >
+        {(
+          [
+            { id: 'all', label: 'All Time', icon: 'infinite-outline' },
+            { id: 'today', label: 'Today', icon: 'today-outline' },
+            { id: 'yesterday', label: 'Yesterday', icon: 'time-outline' },
+          ] as const
+        ).map((chip) => {
+          const active = dateMode === chip.id;
+          return (
+            <Pressable
+              key={`recent-${chip.id}`}
+              onPress={() => setDateMode(chip.id)}
+              style={[
+                styles.dateChip,
+                {
+                  backgroundColor: active ? palette.primary : colors.surface,
+                  borderColor: active ? palette.primary : colors.border,
+                },
+              ]}
+            >
+              <Ionicons
+                name={chip.icon}
+                size={14}
+                color={active ? '#FFFFFF' : colors.textSecondary}
+              />
+              <Text
+                style={[
+                  styles.dateChipText,
+                  { color: active ? '#FFFFFF' : colors.text },
+                ]}
+              >
+                {chip.label}
+              </Text>
+            </Pressable>
+          );
+        })}
+
+        <Pressable
+          onPress={handleOpenCustomDate}
+          style={[
+            styles.dateChip,
+            {
+              backgroundColor: dateMode === 'custom' ? palette.primary : colors.surface,
+              borderColor: dateMode === 'custom' ? palette.primary : colors.border,
+            },
+          ]}
+        >
+          <Ionicons
+            name="calendar-outline"
+            size={14}
+            color={dateMode === 'custom' ? '#FFFFFF' : palette.primary}
+          />
+          <Text
+            style={[
+              styles.dateChipText,
+              { color: dateMode === 'custom' ? '#FFFFFF' : colors.text },
+            ]}
+          >
+            {dateMode === 'custom' && selectedDateStr ? formatShortDate(selectedDateStr) : 'Pick Date'}
+          </Text>
+        </Pressable>
+      </ScrollView>
       <Card padding={8} style={styles.recentCard}>
         {recent && recent.length ? (
           recent.map((scan, index) => (
