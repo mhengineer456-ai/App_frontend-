@@ -854,8 +854,8 @@ export const GateHomeScreen: React.FC = () => {
                 gateOfficer={item.gateOperatorName}
                 storeDone={item.status === 'received_by_store' || !!item.storeOperatorName}
                 storeOfficer={item.storeOperatorName}
-                supervisorDone={isPickedUp || isReceived || !!item.supervisorName}
-                supervisorName={item.supervisorName || effectiveSupervisor}
+                supervisorDone={isPickedUp || isReceived}
+                supervisorName={effectiveSupervisor}
               />
 
               {/* Compact Glanceable Info Grid with Small Icons */}

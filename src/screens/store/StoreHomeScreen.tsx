@@ -513,7 +513,8 @@ export const StoreHomeScreen: React.FC = () => {
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{ gap: 6, paddingBottom: 10 }}
+          contentContainerStyle={styles.typeFilterRow}
+          style={{ marginBottom: 12 }}
         >
           {(['ALL', 'PO', 'ZIP', 'DORI', 'RGP'] as const).map((t) => {
             const active = typeFilter === t;
@@ -522,12 +523,20 @@ export const StoreHomeScreen: React.FC = () => {
                 key={t}
                 onPress={() => setTypeFilter(t)}
                 style={[
-                  styles.tabPill,
-                  { flex: 0, paddingHorizontal: 12, paddingVertical: 5 },
-                  active && { backgroundColor: '#2563EB', borderColor: '#2563EB' },
+                  styles.typeChip,
+                  {
+                    backgroundColor: active ? '#2563EB' : colors.surface,
+                    borderColor: active ? '#2563EB' : colors.border,
+                  },
                 ]}
               >
-                <Text style={[styles.tabText, { fontSize: 11.5, color: active ? '#FFFFFF' : colors.textSecondary }]}>
+                <Text
+                  numberOfLines={1}
+                  style={[
+                    styles.typeChipText,
+                    { color: active ? '#FFFFFF' : colors.textSecondary },
+                  ]}
+                >
                   {t === 'ALL' ? 'All Types' : t}
                 </Text>
               </Pressable>
@@ -621,12 +630,12 @@ export const StoreHomeScreen: React.FC = () => {
 
                   {/* 3-Step Visual Workflow Progress Bar */}
                   <WorkflowProgressBar
-                    gateDone={!!item.gateScannedAt || isInStore || isClosed}
+                    gateDone={!!item.gateScannedAt || isWaitingGate || isInStore || isClosed}
                     gateOfficer={item.gateOperatorName}
                     storeDone={isInStore || !!item.storeOperatorName}
                     storeOfficer={item.storeOperatorName}
-                    supervisorDone={isClosed || !!item.supervisorName}
-                    supervisorName={item.supervisorName || item.assignedSupervisorName}
+                    supervisorDone={isClosed}
+                    supervisorName={isClosed ? (item.supervisorName || item.assignedSupervisorName) : item.assignedSupervisorName}
                   />
 
                   {/* Details Grid */}
@@ -1004,5 +1013,22 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  typeFilterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  typeChip: {
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 999,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  typeChipText: {
+    fontSize: 12,
+    fontWeight: '700',
   },
 });
