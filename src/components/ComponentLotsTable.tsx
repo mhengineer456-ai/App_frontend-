@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   FlatList,
   Platform,
@@ -26,11 +26,21 @@ export const ComponentLotsTable: React.FC<ComponentLotsTableProps> = ({ searchQu
   const { colors, typography, isDark } = useAppTheme();
   const [statusFilter, setStatusFilter] = useState<'all' | 'completed' | 'pending'>('all');
   const [page, setPage] = useState(1);
+  const [debouncedSearch, setDebouncedSearch] = useState(searchQuery);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchQuery);
+      setPage(1);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
 
   const { data, isLoading, isError, refetch, isRefetching } = useQuery({
-    queryKey: ['componentLots', searchQuery, page],
-    queryFn: () => componentsApi.getComponentLots({ search: searchQuery, page, limit: 50 }),
+    queryKey: ['componentLots', debouncedSearch, page],
+    queryFn: () => componentsApi.getComponentLots({ search: debouncedSearch, page, limit: 50 }),
     refetchInterval: 10000,
+    placeholderData: (prev) => prev,
   });
 
   const rawItems = data?.items || [];

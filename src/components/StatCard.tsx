@@ -24,6 +24,10 @@ export const StatCard: React.FC<StatCardProps> = ({
   useEffect(() => {
     const start = prevValueRef.current;
     const end = value;
+    if (start === end) {
+      setDisplayValue(end);
+      return;
+    }
     const duration = 250;
     const startTime = Date.now();
 

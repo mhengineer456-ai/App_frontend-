@@ -124,7 +124,7 @@ export const ScannerScreen: React.FC = () => {
       } finally {
         if (isCurrent) setIsSearchingPo(false);
       }
-    }, 60);
+    }, 220);
 
     return () => {
       isCurrent = false;
@@ -163,7 +163,7 @@ export const ScannerScreen: React.FC = () => {
       } finally {
         if (isCurrent) setIsSearchingRgp(false);
       }
-    }, 60);
+    }, 220);
 
     return () => {
       isCurrent = false;
@@ -702,7 +702,18 @@ export const ScannerScreen: React.FC = () => {
             >
               {activeTab === 'po' ? (
                 <View style={styles.tabContent}>
-                  {/* UPPER SECTION: Related & Matched Purchase Orders (Live & Old POs) */}
+                  <TextField
+                    label="Purchase Order (PO) Number"
+                    placeholder="Enter PO # (e.g. 1021, 11028, PO-11000)"
+                    value={manualPoInput}
+                    onChangeText={setManualPoInput}
+                    autoCapitalize="characters"
+                    autoFocus
+                    leftIcon={<Ionicons name="document-text-outline" size={18} color={colors.textSecondary} />}
+                    helperText="Enter full PO or last 4 digits (e.g. 1021) to match live & old POs."
+                  />
+
+                  {/* Related & Matched Purchase Orders (Live & Old POs) */}
                   {poMatches.length > 0 && (
                     <View style={styles.relatedPoUpperBox}>
                       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
@@ -767,21 +778,21 @@ export const ScannerScreen: React.FC = () => {
                       </ScrollView>
                     </View>
                   )}
-
-                  <TextField
-                    label="Purchase Order (PO) Number"
-                    placeholder="Enter PO # (e.g. 1021, 11028, PO-11000)"
-                    value={manualPoInput}
-                    onChangeText={setManualPoInput}
-                    autoCapitalize="characters"
-                    autoFocus
-                    leftIcon={<Ionicons name="document-text-outline" size={18} color={colors.textSecondary} />}
-                    helperText="Enter full PO or last 4 digits (e.g. 1021) to match live & old POs."
-                  />
                 </View>
               ) : (
                 <View style={styles.tabContent}>
-                  {/* UPPER SECTION: Related & Matched RGPs (Live & Old RGPs) */}
+                  <TextField
+                    label="Returnable Gate Pass (RGP) Number"
+                    placeholder="Enter RGP # (e.g. 1480, RGP/2026/1480, RGP-000003)"
+                    value={manualLotInput}
+                    onChangeText={setManualLotInput}
+                    autoCapitalize="characters"
+                    autoFocus
+                    leftIcon={<Ionicons name="repeat-outline" size={18} color={colors.textSecondary} />}
+                    helperText="Enter full RGP or last digits (e.g. 1480) to match live & old RGPs."
+                  />
+
+                  {/* Related & Matched RGPs (Live & Old RGPs) */}
                   {rgpMatches.length > 0 && (
                     <View style={styles.relatedPoUpperBox}>
                       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
@@ -846,17 +857,6 @@ export const ScannerScreen: React.FC = () => {
                       </ScrollView>
                     </View>
                   )}
-
-                  <TextField
-                    label="Returnable Gate Pass (RGP) Number"
-                    placeholder="Enter RGP # (e.g. 1480, RGP/2026/1480, RGP-000003)"
-                    value={manualLotInput}
-                    onChangeText={setManualLotInput}
-                    autoCapitalize="characters"
-                    autoFocus
-                    leftIcon={<Ionicons name="repeat-outline" size={18} color={colors.textSecondary} />}
-                    helperText="Enter full RGP or last digits (e.g. 1480) to match live & old RGPs."
-                  />
                 </View>
               )}
             </ScrollView>

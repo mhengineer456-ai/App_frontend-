@@ -33,18 +33,26 @@ type GeofenceStatus = 'checking' | 'allowed' | 'outside' | 'denied' | 'mocked' |
 export const GeofenceGuard: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { colors, isDark } = useAppTheme();
   const [status, setStatus] = useState<GeofenceStatus>('checking');
+  const statusRef = React.useRef<GeofenceStatus>('checking');
   const [distanceMeters, setDistanceMeters] = useState<number | null>(null);
   const [errorMsg, setErrorMsg] = useState<string>('');
 
+  const updateStatus = useCallback((next: GeofenceStatus) => {
+    statusRef.current = next;
+    setStatus((prev) => (prev === next ? prev : next));
+  }, []);
+
   const checkLocation = useCallback(async (silent = false) => {
-    if (!silent) setStatus('checking');
-    setErrorMsg('');
+    if (!silent) updateStatus('checking');
+    if (!silent) setErrorMsg('');
 
     try {
       if (Platform.OS === 'web') {
         if (typeof navigator === 'undefined' || !navigator.geolocation) {
-          setStatus('error');
-          setErrorMsg('Geolocation is not supported in this browser.');
+          if (!silent || statusRef.current !== 'allowed') {
+            updateStatus('error');
+            setErrorMsg('Geolocation is not supported in this browser.');
+          }
           return;
         }
         const pos = await new Promise<GeolocationPosition>((resolve, reject) => {
@@ -57,14 +65,17 @@ export const GeofenceGuard: React.FC<{ children: React.ReactNode }> = ({ childre
         const dist = Math.round(
           getDistanceMeters(pos.coords.latitude, pos.coords.longitude, FACTORY_LAT, FACTORY_LNG)
         );
-        setDistanceMeters(dist);
-        setStatus(dist <= ALLOWED_RADIUS_METERS ? 'allowed' : 'outside');
+        const nextStatus: GeofenceStatus = dist <= ALLOWED_RADIUS_METERS ? 'allowed' : 'outside';
+        if (!silent || nextStatus !== 'allowed') {
+          setDistanceMeters(dist);
+        }
+        updateStatus(nextStatus);
         return;
       }
 
       const { status: permStatus } = await Location.requestForegroundPermissionsAsync();
       if (permStatus !== 'granted') {
-        setStatus('denied');
+        updateStatus('denied');
         return;
       }
 
@@ -77,30 +88,35 @@ export const GeofenceGuard: React.FC<{ children: React.ReactNode }> = ({ childre
       }
 
       if (!loc) {
-        setStatus('error');
-        setErrorMsg('Unable to get GPS location. Please turn on device GPS / Location.');
+        if (!silent || statusRef.current !== 'allowed') {
+          updateStatus('error');
+          setErrorMsg('Unable to get GPS location. Please turn on device GPS / Location.');
+        }
         return;
       }
 
       if ((loc as any).mocked) {
-        setStatus('mocked');
+        updateStatus('mocked');
         return;
       }
 
       const dist = Math.round(
         getDistanceMeters(loc.coords.latitude, loc.coords.longitude, FACTORY_LAT, FACTORY_LNG)
       );
-      setDistanceMeters(dist);
-      setStatus(dist <= ALLOWED_RADIUS_METERS ? 'allowed' : 'outside');
+      const nextStatus: GeofenceStatus = dist <= ALLOWED_RADIUS_METERS ? 'allowed' : 'outside';
+      if (!silent || nextStatus !== 'allowed') {
+        setDistanceMeters(dist);
+      }
+      updateStatus(nextStatus);
     } catch (err: any) {
       if (err?.code === 1) {
-        setStatus('denied');
-      } else {
-        setStatus('error');
+        updateStatus('denied');
+      } else if (!silent || statusRef.current !== 'allowed') {
+        updateStatus('error');
         setErrorMsg(err?.message || 'Unable to verify your location.');
       }
     }
-  }, []);
+  }, [updateStatus]);
 
   useEffect(() => {
     checkLocation(false);
