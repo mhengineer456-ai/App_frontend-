@@ -53,22 +53,6 @@ export const ScannerScreen: React.FC = () => {
   const [torchEnabled, setTorchEnabled] = useState(false);
   const [isRefreshingSheets, setIsRefreshingSheets] = useState(false);
   const queryClient = useQueryClient();
-  const [keyboardHeight, setKeyboardHeight] = useState(0);
-
-  useEffect(() => {
-    const showSub = Keyboard.addListener(
-      Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow',
-      (e) => setKeyboardHeight(e.endCoordinates?.height || 0)
-    );
-    const hideSub = Keyboard.addListener(
-      Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide',
-      () => setKeyboardHeight(0)
-    );
-    return () => {
-      showSub.remove();
-      hideSub.remove();
-    };
-  }, []);
   const [hasScanned, setHasScanned] = useState(false);
   const [isVerifyingScan, setIsVerifyingScan] = useState(false);
 
@@ -569,7 +553,6 @@ export const ScannerScreen: React.FC = () => {
             styles.modalOverlay,
             {
               paddingTop: Math.max(insets.top, 20),
-              paddingBottom: Platform.OS === 'android' ? keyboardHeight : 0,
             },
           ]}
         >
@@ -579,8 +562,8 @@ export const ScannerScreen: React.FC = () => {
               {
                 backgroundColor: colors.surface,
                 borderRadius: borderRadius.xl,
-                maxHeight: keyboardHeight > 0 ? '96%' : '88%',
-                paddingBottom: keyboardHeight > 0 ? 14 : 28,
+                maxHeight: '88%',
+                paddingBottom: 24,
               },
             ]}
           >
@@ -708,7 +691,6 @@ export const ScannerScreen: React.FC = () => {
                     value={manualPoInput}
                     onChangeText={setManualPoInput}
                     autoCapitalize="characters"
-                    autoFocus
                     leftIcon={<Ionicons name="document-text-outline" size={18} color={colors.textSecondary} />}
                     helperText="Enter full PO or last 4 digits (e.g. 1021) to match live & old POs."
                   />
@@ -787,7 +769,6 @@ export const ScannerScreen: React.FC = () => {
                     value={manualLotInput}
                     onChangeText={setManualLotInput}
                     autoCapitalize="characters"
-                    autoFocus
                     leftIcon={<Ionicons name="repeat-outline" size={18} color={colors.textSecondary} />}
                     helperText="Enter full RGP or last digits (e.g. 1480) to match live & old RGPs."
                   />

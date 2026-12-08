@@ -149,6 +149,7 @@ export const ProfileScreen: React.FC = () => {
       style={[styles.container, { backgroundColor: colors.bg }]}
       contentContainerStyle={styles.content}
       showsVerticalScrollIndicator={false}
+      keyboardShouldPersistTaps="handled"
     >
       {/* 1. User Profile Hero Card */}
       <Card padding={24} style={styles.userHeroCard}>

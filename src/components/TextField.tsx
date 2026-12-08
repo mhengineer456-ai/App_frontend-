@@ -69,7 +69,7 @@ export const TextField: React.FC<TextFieldProps> = ({
               : isFocused
               ? colors.primary
               : colors.border,
-            borderWidth: isFocused ? 1.5 : 1,
+            borderWidth: 1.5,
             borderRadius: borderRadius.md,
           },
         ]}

@@ -83,7 +83,7 @@ export const WorkflowTrackerScreen: React.FC = () => {
   const cleanPoNumber = `PO-${normalizedKey}`;
   const cleanRgpNumber = `RGP-${normalizedKey}`;
 
-  const { data: lookupData, isLoading: loadingLookup, isError: lookupError, error: lookupErrorObj, refetch: refetchLookup } = useQuery({
+  const { data: lookupData, isLoading: loadingLookup } = useQuery({
     queryKey: ['tracker-lookup', activeQuery],
     queryFn: () => materialsApi.lookup(activeQuery),
     enabled: Boolean(activeQuery),
@@ -643,53 +643,7 @@ export const WorkflowTrackerScreen: React.FC = () => {
           </View>
         )}
 
-        {loadingLookup && (
-          <View style={[styles.statusHeroBanner, { backgroundColor: '#E0F2FE', borderColor: '#0284C7' }]}>
-            <View style={styles.heroLeft}>
-              <View style={[styles.heroIconBadge, { backgroundColor: '#0284C7' }]}>
-                <Ionicons name="sync" size={24} color="#FFFFFF" />
-              </View>
-              <View style={{ flex: 1, marginLeft: 12 }}>
-                <Text style={[styles.heroBadgeTag, { color: '#0369A1' }]}>SEARCHING</Text>
-                <Text style={[styles.heroMainTitle, { color: '#0C4A6E' }]}>
-                  Looking up {activeQuery}...
-                </Text>
-                <Text style={[styles.heroSubText, { color: '#075985' }]}>
-                  Fetching live gate, store & supervisor status
-                </Text>
-              </View>
-            </View>
-          </View>
-        )}
-
-        {!loadingLookup && lookupError && (
-          <View style={[styles.statusHeroBanner, { backgroundColor: '#FEF3C7', borderColor: '#D97706' }]}>
-            <View style={styles.heroLeft}>
-              <View style={[styles.heroIconBadge, { backgroundColor: '#D97706' }]}>
-                <Ionicons name="cloud-offline" size={24} color="#FFFFFF" />
-              </View>
-              <View style={{ flex: 1, marginLeft: 12 }}>
-                <Text style={[styles.heroBadgeTag, { color: '#B45309' }]}>LOOKUP ERROR</Text>
-                <Text style={[styles.heroMainTitle, { color: '#78350F' }]}>
-                  Could not fetch tracking details
-                </Text>
-                <Text style={[styles.heroSubText, { color: '#92400E' }]}>
-                  {(lookupErrorObj as any)?.response?.data?.error?.message ||
-                    (lookupErrorObj as any)?.message ||
-                    'Server or network error — tap to retry'}
-                </Text>
-              </View>
-              <Pressable
-                onPress={() => refetchLookup()}
-                style={{ backgroundColor: '#D97706', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, marginLeft: 8 }}
-              >
-                <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 12 }}>Retry</Text>
-              </Pressable>
-            </View>
-          </View>
-        )}
-
-        {!loadingLookup && !lookupError && currentStage === 0 && (
+        {currentStage === 0 && (
           <View style={[styles.statusHeroBanner, { backgroundColor: '#FEE2E2', borderColor: '#EF4444' }]}>
             <View style={styles.heroLeft}>
               <View style={[styles.heroIconBadge, { backgroundColor: '#EF4444' }]}>
@@ -1403,7 +1357,7 @@ export const WorkflowTrackerScreen: React.FC = () => {
               </Pressable>
             </View>
 
-            <ScrollView showsVerticalScrollIndicator={false}>
+            <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
               <Text style={[styles.modalFieldLabel, { color: colors.textSecondary }]}>
                 PO Number
               </Text>

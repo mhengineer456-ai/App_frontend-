@@ -600,6 +600,7 @@ export const UsersScreen: React.FC = () => {
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
           contentContainerStyle={styles.pillsScroll}
         >
           {[
@@ -1077,6 +1078,7 @@ export const UsersScreen: React.FC = () => {
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
               contentContainerStyle={styles.deptScrollContainer}
               style={styles.deptScrollView}
             >
@@ -1454,7 +1456,7 @@ export const UsersScreen: React.FC = () => {
               </View>
             )}
 
-            <ScrollView style={{ maxHeight: 300 }} showsVerticalScrollIndicator={false}>
+            <ScrollView style={{ maxHeight: 300 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
               <View style={styles.deptModalGrid}>
                 {allDepartments.map((dept) => {
                   const currentDept = (deptModal.user?.department || '').toLowerCase().trim();
