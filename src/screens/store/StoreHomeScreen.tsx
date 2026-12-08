@@ -38,6 +38,7 @@ export const StoreHomeScreen: React.FC = () => {
   const queryClient = useQueryClient();
 
   const [activeFilter, setActiveFilter] = useState<StoreFilterTab>('awaiting');
+  const [typeFilter, setTypeFilter] = useState<'ALL' | 'PO' | 'ZIP' | 'DORI' | 'RGP'>('ALL');
 
   // Real-time Socket.IO listener for Store screen
   useEffect(() => {
@@ -149,9 +150,15 @@ export const StoreHomeScreen: React.FC = () => {
         if (po.gateInwardScan || po.storeScan || po.supervisorScan) {
           const poKey = (po.poNumber || '').toUpperCase();
           const cleanDigits = poKey.replace(/[^0-9]/g, '');
-          if (!seenKeys.has(poKey) && !seenKeys.has(cleanDigits)) {
+          if (!seenKeys.has(poKey)) {
             seenKeys.add(poKey);
-            seenKeys.add(cleanDigits);
+            const upperNum = poKey;
+            const resolvedDocType: any =
+              po.subType === 'ZIP' || upperNum.startsWith('ZIP')
+                ? 'ZIP'
+                : po.subType === 'DORI' || upperNum.startsWith('DORI') || upperNum.startsWith('DOORI')
+                ? 'DORI'
+                : 'PO';
             const resolvedSup = (po as any).supervisor ||
               (po as any).supervisorName ||
               lotSupervisorMap[cleanDigits] ||
@@ -196,7 +203,7 @@ export const StoreHomeScreen: React.FC = () => {
 
             list.push({
               id: `po-${po.id}`,
-              docType: 'PO',
+              docType: resolvedDocType,
               poNumber: po.poNumber,
               lotNumber: po.poNumber,
               materialName: calcMaterial,
@@ -273,18 +280,31 @@ export const StoreHomeScreen: React.FC = () => {
   );
 
   const displayedRecords = useMemo(() => {
+    let base = liveRecords;
     switch (activeFilter) {
       case 'awaiting':
-        return awaitingCollection;
+        base = awaitingCollection;
+        break;
       case 'in_store':
-        return inStoreParcels;
+        base = inStoreParcels;
+        break;
       case 'completed':
-        return completedParcels;
+        base = completedParcels;
+        break;
       case 'all':
       default:
-        return liveRecords;
+        base = liveRecords;
     }
-  }, [activeFilter, awaitingCollection, inStoreParcels, completedParcels, liveRecords]);
+    if (typeFilter === 'ALL') return base;
+    return base.filter((r) => {
+      const dt = (r.docType || 'PO').toUpperCase();
+      const num = (r.poNumber || r.rgpNumber || r.lotNumber || '').toUpperCase();
+      if (typeFilter === 'ZIP') return dt === 'ZIP' || num.startsWith('ZIP');
+      if (typeFilter === 'DORI') return dt === 'DORI' || num.startsWith('DORI') || num.startsWith('DOORI');
+      if (typeFilter === 'RGP') return dt === 'RGP' || num.startsWith('RGP');
+      return dt === 'PO' && !num.startsWith('ZIP') && !num.startsWith('DORI') && !num.startsWith('DOORI') && !num.startsWith('RGP');
+    });
+  }, [activeFilter, typeFilter, awaitingCollection, inStoreParcels, completedParcels, liveRecords]);
 
   return (
     <View style={[styles.container, { backgroundColor: colors.surfaceSubtle, paddingTop: insets.top }]}>
@@ -488,6 +508,32 @@ export const StoreHomeScreen: React.FC = () => {
             </Text>
           </Pressable>
         </View>
+
+        {/* Doc Type Filter Chips (All / PO / ZIP / DORI / RGP) */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{ gap: 6, paddingBottom: 10 }}
+        >
+          {(['ALL', 'PO', 'ZIP', 'DORI', 'RGP'] as const).map((t) => {
+            const active = typeFilter === t;
+            return (
+              <Pressable
+                key={t}
+                onPress={() => setTypeFilter(t)}
+                style={[
+                  styles.tabPill,
+                  { flex: 0, paddingHorizontal: 12, paddingVertical: 5 },
+                  active && { backgroundColor: '#2563EB', borderColor: '#2563EB' },
+                ]}
+              >
+                <Text style={[styles.tabText, { fontSize: 11.5, color: active ? '#FFFFFF' : colors.textSecondary }]}>
+                  {t === 'ALL' ? 'All Types' : t}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
 
         {/* List of Parcels */}
         <View style={styles.listSection}>

@@ -40,6 +40,7 @@ export const GateHomeScreen: React.FC = () => {
   const queryClient = useQueryClient();
 
   const [activeFilter, setActiveFilter] = useState<GateFilterTab>('all');
+  const [typeFilter, setTypeFilter] = useState<'ALL' | 'PO' | 'ZIP' | 'DORI' | 'RGP'>('ALL');
 
   // Real-time Socket.IO listener for instant WhatsApp-style status updates
   useEffect(() => {
@@ -174,13 +175,18 @@ export const GateHomeScreen: React.FC = () => {
         if (po.gateInwardScan || po.storeScan || po.supervisorScan) {
           const poKey = (po.poNumber || '').toUpperCase();
           const cleanDigits = poKey.replace(/[^0-9]/g, '');
-          if (!seenKeys.has(poKey) && !seenKeys.has(cleanDigits)) {
+          if (!seenKeys.has(poKey)) {
             seenKeys.add(poKey);
-            seenKeys.add(cleanDigits);
             const resolvedSup = lotSupervisorMap[cleanDigits] || lotSupervisorMap[poKey] || 'Sanjay';
+            const resolvedDocType: any =
+              po.subType === 'ZIP' || poKey.startsWith('ZIP')
+                ? 'ZIP'
+                : po.subType === 'DORI' || poKey.startsWith('DORI') || poKey.startsWith('DOORI')
+                ? 'DORI'
+                : 'PO';
             list.push({
               id: `po-${po.id}`,
-              docType: 'PO',
+              docType: resolvedDocType,
               poNumber: po.poNumber,
               lotNumber: po.poNumber,
               materialName: po.designName ? `${po.designName} - ${po.vendor}` : (po.vendor || `PO ${po.poNumber}`),
@@ -301,6 +307,17 @@ export const GateHomeScreen: React.FC = () => {
         base = liveRecords;
         break;
     }
+    if (typeFilter !== 'ALL') {
+      base = base.filter((r) => {
+        const dt = (r.docType || 'PO').toUpperCase();
+        const num = (r.poNumber || r.rgpNumber || r.lotNumber || '').toUpperCase();
+        if (typeFilter === 'ZIP') return dt === 'ZIP' || num.startsWith('ZIP');
+        if (typeFilter === 'DORI') return dt === 'DORI' || num.startsWith('DORI') || num.startsWith('DOORI');
+        if (typeFilter === 'RGP') return dt === 'RGP' || num.startsWith('RGP');
+        return dt === 'PO' && !num.startsWith('ZIP') && !num.startsWith('DORI') && !num.startsWith('DOORI') && !num.startsWith('RGP');
+      });
+    }
+
     const q = searchQuery.trim().toLowerCase();
     if (!q) return base;
     return base.filter((r) =>
@@ -311,7 +328,7 @@ export const GateHomeScreen: React.FC = () => {
       (r.supplier || '').toLowerCase().includes(q) ||
       (r.assignedSupervisorName || '').toLowerCase().includes(q)
     );
-  }, [activeFilter, liveRecords, pendingRecords, doneRecords, issueRecords, searchQuery]);
+  }, [activeFilter, typeFilter, liveRecords, pendingRecords, inStoreRecords, doneRecords, issueRecords, searchQuery]);
 
   const [isExporting, setIsExporting] = useState<boolean>(false);
 
@@ -687,6 +704,31 @@ export const GateHomeScreen: React.FC = () => {
           </Text>
         </Pressable>
       </View>
+
+      {/* Doc Type Filter Chips (All / PO / ZIP / DORI / RGP) */}
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={{ gap: 6, paddingBottom: 8 }}
+      >
+        {(['ALL', 'PO', 'ZIP', 'DORI', 'RGP'] as const).map((t) => {
+          const active = typeFilter === t;
+          return (
+            <Pressable
+              key={t}
+              onPress={() => setTypeFilter(t)}
+              style={[
+                styles.filterPill,
+                active && [styles.filterPillActive, { backgroundColor: '#2563EB' }],
+              ]}
+            >
+              <Text style={[styles.filterPillText, { color: active ? '#FFFFFF' : colors.textSecondary }]}>
+                {t === 'ALL' ? 'All Types' : t}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
 
       {/* Material Cards */}
       {loadingTracking && liveRecords.length === 0 ? (
