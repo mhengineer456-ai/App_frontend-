@@ -544,15 +544,14 @@ export const ScannerScreen: React.FC = () => {
         visible={manualModalVisible}
         transparent
         animationType="slide"
-        statusBarTranslucent
         onRequestClose={() => setManualModalVisible(false)}
       >
         <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          behavior="padding"
           style={[
             styles.modalOverlay,
             {
-              paddingTop: Math.max(insets.top, 20),
+              paddingTop: Math.max(insets.top, 16),
             },
           ]}
         >
@@ -562,14 +561,14 @@ export const ScannerScreen: React.FC = () => {
               {
                 backgroundColor: colors.surface,
                 borderRadius: borderRadius.xl,
-                maxHeight: '88%',
-                paddingBottom: 24,
+                maxHeight: '92%',
+                paddingBottom: 16,
               },
             ]}
           >
             {/* Header */}
             <View style={styles.modalHeader}>
-              <View>
+              <View style={{ flex: 1, marginRight: 8 }}>
                 <Text
                   style={[
                     styles.modalTitle,
