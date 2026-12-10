@@ -195,7 +195,7 @@ export const GateHomeScreen: React.FC = () => {
               supplier: po.vendor,
               gateOperatorId: 1,
               gateOperatorName: po.gateInwardScan?.officer || 'Gate Security',
-              gateScannedAt: po.gateInwardScan?.time || new Date().toISOString(),
+              gateScannedAt: po.gateInwardScan?.time || '',
               assignedSupervisorName: resolvedSup,
               status: po.currentStage === 'CLOSED'
                 ? 'picked_by_supervisor'
@@ -230,7 +230,7 @@ export const GateHomeScreen: React.FC = () => {
               supplier: rgp.vendor,
               gateOperatorId: 1,
               gateOperatorName: rgp.gateInScan?.officer || rgp.gateOutScan?.officer || 'Gate Security',
-              gateScannedAt: rgp.gateInScan?.time || rgp.gateOutScan?.time || new Date().toISOString(),
+              gateScannedAt: rgp.gateInScan?.time || rgp.gateOutScan?.time || '',
               assignedSupervisorName: 'Sanjay',
               status: rgp.currentStage === 'CLOSED'
                 ? 'picked_by_supervisor'
