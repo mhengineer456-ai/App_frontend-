@@ -29,7 +29,7 @@ import { NotificationBellButton } from '../../components/NotificationBellButton'
 import { WorkflowProgressBar } from '../../components/WorkflowProgressBar';
 import { generateScansReportHtml, downloadPdfReport } from '../../utils/pdfExport';
 
-type GateFilterTab = 'all' | 'pending' | 'in_store' | 'done' | 'issues';
+type GateFilterTab = 'all' | 'pending' | 'done' | 'issues';
 
 export const GateHomeScreen: React.FC = () => {
   const insets = useSafeAreaInsets();
@@ -261,14 +261,6 @@ export const GateHomeScreen: React.FC = () => {
     [liveRecords]
   );
 
-  const inStoreRecords = useMemo(
-    () =>
-      liveRecords.filter(
-        (r) => r.status === 'received_by_store' || r.status === 'with_store_person'
-      ),
-    [liveRecords]
-  );
-
   const doneRecords = useMemo(
     () =>
       liveRecords.filter(
@@ -292,9 +284,6 @@ export const GateHomeScreen: React.FC = () => {
     switch (activeFilter) {
       case 'pending':
         base = pendingRecords;
-        break;
-      case 'in_store':
-        base = inStoreRecords;
         break;
       case 'done':
         base = doneRecords;
@@ -328,7 +317,7 @@ export const GateHomeScreen: React.FC = () => {
       (r.supplier || '').toLowerCase().includes(q) ||
       (r.assignedSupervisorName || '').toLowerCase().includes(q)
     );
-  }, [activeFilter, typeFilter, liveRecords, pendingRecords, inStoreRecords, doneRecords, issueRecords, searchQuery]);
+  }, [activeFilter, typeFilter, liveRecords, pendingRecords, doneRecords, issueRecords, searchQuery]);
 
   const [isExporting, setIsExporting] = useState<boolean>(false);
 
@@ -661,28 +650,6 @@ export const GateHomeScreen: React.FC = () => {
         </Pressable>
 
         <Pressable
-          onPress={() => setActiveFilter('in_store')}
-          style={[
-            styles.filterPill,
-            activeFilter === 'in_store' && [styles.filterPillActive, { backgroundColor: '#7C3AED' }],
-          ]}
-        >
-          <Ionicons
-            name="file-tray-full-outline"
-            size={12}
-            color={activeFilter === 'in_store' ? '#FFFFFF' : '#7C3AED'}
-          />
-          <Text
-            style={[
-              styles.filterPillText,
-              { color: activeFilter === 'in_store' ? '#FFFFFF' : '#7C3AED' },
-            ]}
-          >
-            In Store ({inStoreRecords.length})
-          </Text>
-        </Pressable>
-
-        <Pressable
           onPress={() => setActiveFilter('done')}
           style={[
             styles.filterPill,
@@ -709,7 +676,7 @@ export const GateHomeScreen: React.FC = () => {
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{ gap: 6, paddingBottom: 8 }}
+        contentContainerStyle={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingBottom: 10 }}
       >
         {(['ALL', 'PO', 'ZIP', 'DORI', 'RGP'] as const).map((t) => {
           const active = typeFilter === t;
@@ -717,12 +684,25 @@ export const GateHomeScreen: React.FC = () => {
             <Pressable
               key={t}
               onPress={() => setTypeFilter(t)}
-              style={[
-                styles.filterPill,
-                active && [styles.filterPillActive, { backgroundColor: '#2563EB' }],
-              ]}
+              style={{
+                paddingHorizontal: 14,
+                paddingVertical: 7,
+                borderRadius: 999,
+                borderWidth: 1,
+                borderColor: active ? '#2563EB' : colors.border,
+                backgroundColor: active ? '#2563EB' : colors.surface,
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
             >
-              <Text style={[styles.filterPillText, { color: active ? '#FFFFFF' : colors.textSecondary }]}>
+              <Text
+                numberOfLines={1}
+                style={{
+                  fontSize: 12,
+                  fontWeight: '700',
+                  color: active ? '#FFFFFF' : colors.textSecondary,
+                }}
+              >
                 {t === 'ALL' ? 'All Types' : t}
               </Text>
             </Pressable>
