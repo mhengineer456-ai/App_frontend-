@@ -311,7 +311,14 @@ export const GateHomeScreen: React.FC = () => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) {
       // By default, show only newly scanned POs/RGPs created after opening Gate panel
+      // and hide items once Store picks them up (unless viewing Picked tab)
       return base.filter((r) => {
+        if (
+          activeFilter !== 'done' &&
+          (r.status === 'received_by_store' || r.status === 'with_store_person')
+        ) {
+          return false;
+        }
         const ts = new Date(
           r.gateScannedAt || r.storeScannedAt || r.supervisorScannedAt || 0
         ).getTime();

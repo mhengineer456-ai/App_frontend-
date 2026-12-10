@@ -76,6 +76,7 @@ export const PoOrdersScreen: React.FC = () => {
   const [selectedPerson, setSelectedPerson] = useState<string>('All');
   const [selectedStatus, setSelectedStatus] = useState<string>('all');
   const [isExporting, setIsExporting] = useState(false);
+  const [sessionStartMs] = useState<number>(() => Date.now());
 
   // Dropdown visibility modals
   const [reportTypeModalVisible, setReportTypeModalVisible] = useState(false);
@@ -238,8 +239,45 @@ export const PoOrdersScreen: React.FC = () => {
   }, [allOrders]);
 
   // Filtered Orders Calculation
+  const isGateOrStore = user?.role === 'gate' || user?.role === 'store';
+  const hasExplicitFilter =
+    !!searchQuery.trim() ||
+    selectedReportType !== 'all' ||
+    selectedMonth !== 'All' ||
+    selectedYear !== 'All' ||
+    selectedPerson !== 'All' ||
+    selectedStatus !== 'all';
+
   const filteredOrders = useMemo(() => {
     return allOrders.filter((item) => {
+      // For Gate/Store default view (no search or filter), show ONLY newly scanned orders
+      if (isGateOrStore && !hasExplicitFilter) {
+        const raw = (item.raw || {}) as any;
+        const scanTimes = [
+          raw.gateInwardScan?.time,
+          raw.gateOutScan?.time,
+          raw.gateInScan?.time,
+          raw.storeScan?.time,
+          raw.supervisorScan?.time,
+        ]
+          .filter(Boolean)
+          .map((t: string) => new Date(t).getTime())
+          .filter((ms: number) => !Number.isNaN(ms));
+
+        const hasNewScan = scanTimes.some((ms: number) => ms >= sessionStartMs);
+        if (!hasNewScan) return false;
+
+        // In Gate panel, once Store or Supervisor picks it up, hide from default queue
+        if (user?.role === 'gate') {
+          const pickedByStoreOrSup =
+            item.currentStage === 'AT_STORE' ||
+            item.currentStage === 'CLOSED' ||
+            !!raw.storeScan ||
+            !!raw.supervisorScan;
+          if (pickedByStoreOrSup) return false;
+        }
+      }
+
       // 1. Report Type Filter
       if (selectedReportType === 'rgp' && item.type !== 'RGP') return false;
       if (selectedReportType === 'standard_po' && item.type !== 'PO') return false;
@@ -303,6 +341,10 @@ export const PoOrdersScreen: React.FC = () => {
     selectedPerson,
     selectedStatus,
     searchQuery,
+    isGateOrStore,
+    hasExplicitFilter,
+    sessionStartMs,
+    user?.role,
   ]);
 
   // Handle Export PDF
@@ -558,9 +600,13 @@ export const PoOrdersScreen: React.FC = () => {
           ListEmptyComponent={
             <View style={styles.emptyContainer}>
               <Ionicons name="file-tray-outline" size={54} color={colors.border} />
-              <Text style={[styles.emptyTitle, { color: colors.text }]}>No Orders Found</Text>
+              <Text style={[styles.emptyTitle, { color: colors.text }]}>
+                {isGateOrStore && !hasExplicitFilter ? 'Ready for New Scans' : 'No Orders Found'}
+              </Text>
               <Text style={[styles.emptySubtitle, { color: colors.textSecondary }]}>
-                {searchQuery || selectedReportType !== 'all'
+                {isGateOrStore && !hasExplicitFilter
+                  ? 'Newly scanned orders will appear here. Use Search or Filters above to track older orders.'
+                  : searchQuery || selectedReportType !== 'all'
                   ? 'No records match your active search or filter selection.'
                   : 'All quiet! No pending POs or gate passes registered.'}
               </Text>
