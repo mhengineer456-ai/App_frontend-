@@ -295,6 +295,16 @@ export const RealtimeAlertModal: React.FC = () => {
   const isGateSource = activeNotification.source === 'Gate' || activeNotification.eventType === 'MATERIAL_RECEIVED_AT_GATE';
   const isStoreSource = activeNotification.source === 'Store' || activeNotification.eventType === 'STORE_SCANNED';
 
+  const alarmPrimary = isGateSource && !isPoAlarm ? '#16A34A' : isPoAlarm ? '#DC2626' : '#2563EB';
+  const alarmBright = isGateSource && !isPoAlarm ? '#22C55E' : isPoAlarm ? '#EF4444' : '#3B82F6';
+  const alarmLight = isGateSource && !isPoAlarm ? '#4ADE80' : isPoAlarm ? '#F87171' : '#60A5FA';
+  const alarmSoftText = isGateSource && !isPoAlarm ? '#86EFAC' : isPoAlarm ? '#FCA5A5' : '#93C5FD';
+  const alarmBannerBg = isGateSource && !isPoAlarm
+    ? 'rgba(22, 163, 74, 0.16)'
+    : isPoAlarm
+    ? 'rgba(239, 68, 68, 0.15)'
+    : 'rgba(59, 130, 246, 0.15)';
+
   const displayPoNumber = activeNotification.poNumber || activeNotification.billNumber || 'PO-1025';
   const displaySupplier = activeNotification.supplierName || activeNotification.vendorName || 'ABC Traders';
   const displayLotNo =
@@ -368,7 +378,7 @@ export const RealtimeAlertModal: React.FC = () => {
             styles.ambientGlow,
             {
               opacity: glowAnim,
-              backgroundColor: isPoAlarm ? '#EF4444' : isGateSource ? '#DC2626' : '#2563EB',
+              backgroundColor: alarmBright,
             },
           ]}
         />
@@ -376,12 +386,12 @@ export const RealtimeAlertModal: React.FC = () => {
         {/* Top Emergency Bar */}
         <View style={styles.topEmergencyBar}>
           <View style={styles.liveIndicator}>
-            <BubbleLoading size={16} color="#EF4444" />
+            <BubbleLoading size={16} color={alarmBright} />
             <Text style={[styles.liveText, { marginLeft: 6 }]}>ALARM RINGING</Text>
           </View>
           <View style={styles.timerBadge}>
-            <Ionicons name="time-outline" size={14} color="#F87171" />
-            <Text style={styles.timerText}>{formatElapsed(elapsedSeconds)}</Text>
+            <Ionicons name="time-outline" size={14} color={alarmLight} />
+            <Text style={[styles.timerText, { color: alarmSoftText }]}>{formatElapsed(elapsedSeconds)}</Text>
           </View>
         </View>
 
@@ -392,7 +402,7 @@ export const RealtimeAlertModal: React.FC = () => {
               style={[
                 styles.pulseRing,
                 {
-                  borderColor: isPoAlarm ? '#EF4444' : isGateSource ? '#EF4444' : '#3B82F6',
+                  borderColor: alarmBright,
                   transform: [{ scale: ringScale1 }],
                   opacity: ringOpacity1,
                 },
@@ -402,7 +412,7 @@ export const RealtimeAlertModal: React.FC = () => {
               style={[
                 styles.pulseRing,
                 {
-                  borderColor: isPoAlarm ? '#F87171' : isGateSource ? '#F87171' : '#60A5FA',
+                  borderColor: alarmLight,
                   transform: [{ scale: ringScale2 }],
                   opacity: ringOpacity2,
                 },
@@ -413,7 +423,7 @@ export const RealtimeAlertModal: React.FC = () => {
             <View
               style={[
                 styles.bellHub,
-                { backgroundColor: isPoAlarm ? '#DC2626' : isGateSource ? '#DC2626' : '#2563EB' },
+                { backgroundColor: alarmPrimary },
               ]}
             >
               <Animated.View style={{ transform: [{ rotate: bellSpin }] }}>
@@ -426,7 +436,7 @@ export const RealtimeAlertModal: React.FC = () => {
           <View style={{ alignItems: 'center', marginBottom: 12 }}>
             <BubbleLoading
               size={32}
-              color={isPoAlarm || isGateSource ? '#EF4444' : '#3B82F6'}
+              color={alarmBright}
             />
           </View>
 
@@ -435,26 +445,26 @@ export const RealtimeAlertModal: React.FC = () => {
             style={[
               styles.alarmTypeBanner,
               {
-                backgroundColor: isPoAlarm || isGateSource ? 'rgba(239, 68, 68, 0.15)' : 'rgba(59, 130, 246, 0.15)',
-                borderColor: isPoAlarm || isGateSource ? '#EF4444' : '#3B82F6',
+                backgroundColor: alarmBannerBg,
+                borderColor: alarmBright,
               },
             ]}
           >
             <Ionicons
-              name={isPoAlarm ? 'document-text' : isGateSource ? 'shield-outline' : 'cube-outline'}
+              name={isPoAlarm ? 'document-text' : isGateSource ? 'shield-checkmark' : 'cube-outline'}
               size={18}
-              color={isPoAlarm || isGateSource ? '#F87171' : '#60A5FA'}
+              color={alarmLight}
             />
             <Text
               style={[
                 styles.alarmTypeText,
-                { color: isPoAlarm || isGateSource ? '#FCA5A5' : '#93C5FD' },
+                { color: alarmSoftText },
               ]}
             >
               {isPoAlarm
                 ? '🚨 NEW PURCHASE ORDER ALERT'
                 : isGateSource
-                ? '🚨 GATE MATERIAL ARRIVAL ALARM'
+                ? '✅ GATE MATERIAL ARRIVAL ALARM'
                 : isStoreSource
                 ? '📦 STORE INWARD ALARM'
                 : '🚨 MATERIAL SCAN ALARM'}
