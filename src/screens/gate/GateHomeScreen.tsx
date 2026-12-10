@@ -623,7 +623,7 @@ export const GateHomeScreen: React.FC = () => {
               { color: activeFilter === 'all' ? '#FFFFFF' : colors.text },
             ]}
           >
-            All ({liveRecords.length})
+            All
           </Text>
         </Pressable>
 
@@ -645,7 +645,7 @@ export const GateHomeScreen: React.FC = () => {
               { color: activeFilter === 'pending' ? '#FFFFFF' : '#D97706' },
             ]}
           >
-            At Gate ({pendingRecords.length})
+            At Gate
           </Text>
         </Pressable>
 
@@ -667,7 +667,7 @@ export const GateHomeScreen: React.FC = () => {
               { color: activeFilter === 'done' ? '#FFFFFF' : '#16A34A' },
             ]}
           >
-            Picked ({doneRecords.length})
+            Picked
           </Text>
         </Pressable>
       </View>
