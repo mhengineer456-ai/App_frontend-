@@ -41,6 +41,7 @@ export const GateHomeScreen: React.FC = () => {
 
   const [activeFilter, setActiveFilter] = useState<GateFilterTab>('all');
   const [typeFilter, setTypeFilter] = useState<'ALL' | 'PO' | 'ZIP' | 'DORI' | 'RGP'>('ALL');
+  const [sessionStartMs] = useState<number>(() => Date.now());
 
   // Real-time Socket.IO listener for instant WhatsApp-style status updates
   useEffect(() => {
@@ -308,7 +309,15 @@ export const GateHomeScreen: React.FC = () => {
     }
 
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return base;
+    if (!q) {
+      // By default, show only newly scanned POs/RGPs created after opening Gate panel
+      return base.filter((r) => {
+        const ts = new Date(
+          r.gateScannedAt || r.storeScannedAt || r.supervisorScannedAt || 0
+        ).getTime();
+        return !Number.isNaN(ts) && ts >= sessionStartMs;
+      });
+    }
     return base.filter((r) =>
       (r.poNumber || '').toLowerCase().includes(q) ||
       (r.rgpNumber || '').toLowerCase().includes(q) ||
@@ -317,7 +326,7 @@ export const GateHomeScreen: React.FC = () => {
       (r.supplier || '').toLowerCase().includes(q) ||
       (r.assignedSupervisorName || '').toLowerCase().includes(q)
     );
-  }, [activeFilter, typeFilter, liveRecords, pendingRecords, doneRecords, issueRecords, searchQuery]);
+  }, [activeFilter, typeFilter, liveRecords, pendingRecords, doneRecords, issueRecords, searchQuery, sessionStartMs]);
 
   const [isExporting, setIsExporting] = useState<boolean>(false);
 
@@ -729,16 +738,18 @@ export const GateHomeScreen: React.FC = () => {
             color={activeFilter === 'pending' ? '#16A34A' : colors.primary}
           />
           <Text style={{ fontSize: 13, fontWeight: '700', marginTop: 8, color: colors.text }}>
-            {activeFilter === 'pending'
+            {!searchQuery.trim()
+              ? 'Ready for New Scans'
+              : activeFilter === 'pending'
               ? 'No Materials Pending at Gate'
               : activeFilter === 'done'
               ? 'No Completed Pickups Yet'
-              : 'No Records in this Filter'}
+              : 'No Matching PO / RGP Found'}
           </Text>
           <Text style={{ fontSize: 11, color: colors.textSecondary, marginTop: 3, textAlign: 'center' }}>
-            {activeFilter === 'pending'
-              ? 'All arrived gate materials have been received by supervisors.'
-              : 'Try selecting another tab above.'}
+            {!searchQuery.trim()
+              ? 'Newly scanned PO/RGP items will appear here. Search any PO # above to track older records.'
+              : 'Try searching another PO # or selecting another filter.'}
           </Text>
         </Card>
       ) : (
