@@ -16,7 +16,8 @@ import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useNavigation } from '@react-navigation/native';
-import { authApi, notificationsApi } from '../../api/endpoints';
+import { useQueryClient } from '@tanstack/react-query';
+import { authApi, notificationsApi, scansApi } from '../../api/endpoints';
 import { getErrorMessage } from '../../api/client';
 import { useAuthStore } from '../../store/authStore';
 import { useThemeStore, ThemeMode } from '../../store/themeStore';
@@ -47,6 +48,7 @@ export const ProfileScreen: React.FC = () => {
   const setThemeMode = useThemeStore((s) => s.setMode);
   const { showToast } = useToast();
   const navigation = useNavigation<any>();
+  const queryClient = useQueryClient();
   const isAdmin = user?.baseRole === 'admin' || user?.role === 'admin';
 
   const [logoutModalVisible, setLogoutModalVisible] = useState(false);
@@ -58,6 +60,45 @@ export const ProfileScreen: React.FC = () => {
   const [poToStop, setPoToStop] = useState('');
   const [clearTokensToggle, setClearTokensToggle] = useState(false);
   const [stoppingAlarm, setStoppingAlarm] = useState(false);
+
+  // Admin Force-Close PO / ZIP / DORI / RGP Controls
+  const [closeModalVisible, setCloseModalVisible] = useState(false);
+  const [closeDocType, setCloseDocType] = useState<'AUTO' | 'PO' | 'ZIP' | 'DORI' | 'RGP'>('AUTO');
+  const [closeDocNumber, setCloseDocNumber] = useState('');
+  const [closeReason, setCloseReason] = useState('');
+  const [closingOrder, setClosingOrder] = useState(false);
+
+  const handleForceCloseOrder = async () => {
+    const num = closeDocNumber.trim();
+    if (!num) {
+      Alert.alert('Enter Number', 'Please enter a PO, ZIP, DORI, or RGP number (e.g. 11033, ZIP-3, DORI-15002, RGP-1556).');
+      return;
+    }
+    try {
+      setClosingOrder(true);
+      const res = await scansApi.forceClose({
+        docNumber: num,
+        docType: closeDocType,
+        reason: closeReason.trim() || undefined,
+      });
+      setCloseModalVisible(false);
+      setCloseDocNumber('');
+      setCloseReason('');
+      setCloseDocType('AUTO');
+      queryClient.invalidateQueries({ queryKey: ['tracking-summary'] });
+      queryClient.invalidateQueries({ queryKey: ['adminScans'] });
+      queryClient.invalidateQueries({ queryKey: ['dashboardSummary'] });
+      queryClient.invalidateQueries({ queryKey: ['componentLots'] });
+      showToast({
+        message: res.message || `${res.docType} ${res.docNumber} closed!`,
+        type: 'success',
+      });
+    } catch (err: any) {
+      Alert.alert('Error', getErrorMessage(err, 'Failed to close order'));
+    } finally {
+      setClosingOrder(false);
+    }
+  };
 
   const handleQuickStopAll = () => {
     Alert.alert(
@@ -444,6 +485,136 @@ export const ProfileScreen: React.FC = () => {
               <Ionicons name="chevron-forward" size={14} color="#2563EB" />
             </View>
           </Pressable>
+
+          <Pressable
+            onPress={() => setCloseModalVisible(true)}
+            style={[
+              styles.adminBannerCard,
+              {
+                backgroundColor: isDark ? 'rgba(22, 163, 74, 0.14)' : '#F0FDF4',
+                borderColor: isDark ? '#16A34A' : '#BBF7D0',
+              },
+            ]}
+          >
+            <View style={[styles.adminBannerIcon, { backgroundColor: 'rgba(22, 163, 74, 0.15)' }]}>
+              <Ionicons name="checkmark-done-circle" size={20} color="#16A34A" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.adminBannerTitle, { color: colors.text }]}>
+                Close PO / ZIP / DORI / RGP
+              </Text>
+              <Text style={[styles.adminBannerSubtitle, { color: colors.textSecondary }]}>
+                Mark all missing scans complete and close any order in one tap
+              </Text>
+            </View>
+            <View style={[styles.adminBannerAction, { backgroundColor: '#16A34A' }]}>
+              <Text style={[styles.adminBannerActionText, { color: '#FFFFFF' }]}>Close Order</Text>
+            </View>
+          </Pressable>
+
+          {/* Modal: Admin Force Close PO / ZIP / DORI / RGP */}
+          <Modal
+            visible={closeModalVisible}
+            transparent
+            animationType="fade"
+            onRequestClose={() => setCloseModalVisible(false)}
+          >
+            <View style={styles.modalOverlay}>
+              <View style={[styles.modalContent, { backgroundColor: colors.surface }]}>
+                <View style={styles.modalHeader}>
+                  <Text style={[styles.modalTitle, { color: colors.text }]}>
+                    Close PO / ZIP / DORI / RGP
+                  </Text>
+                  <Pressable onPress={() => setCloseModalVisible(false)} hitSlop={8}>
+                    <Ionicons name="close" size={22} color={colors.textSecondary} />
+                  </Pressable>
+                </View>
+
+                <Text style={[styles.alarmModalDesc, { color: colors.textSecondary }]}>
+                  Enter the PO, ZIP, DORI, or RGP number to mark all missing scan stages complete and close the order.
+                </Text>
+
+                {/* Type Selector Pills */}
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
+                  {(['AUTO', 'PO', 'ZIP', 'DORI', 'RGP'] as const).map((t) => {
+                    const active = closeDocType === t;
+                    return (
+                      <Pressable
+                        key={t}
+                        onPress={() => setCloseDocType(t)}
+                        style={{
+                          paddingHorizontal: 12,
+                          paddingVertical: 6,
+                          borderRadius: 999,
+                          borderWidth: 1,
+                          borderColor: active ? '#16A34A' : colors.border,
+                          backgroundColor: active ? '#16A34A' : colors.surfaceSubtle,
+                        }}
+                      >
+                        <Text style={{ fontSize: 12, fontWeight: '700', color: active ? '#FFFFFF' : colors.text }}>
+                          {t === 'AUTO' ? 'Auto Detect' : t}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+
+                <TextInput
+                  value={closeDocNumber}
+                  onChangeText={setCloseDocNumber}
+                  placeholder="e.g. 11033, ZIP-3, DORI-15002, RGP-1556"
+                  placeholderTextColor={colors.textSecondary}
+                  autoCapitalize="characters"
+                  style={[
+                    styles.alarmModalInput,
+                    {
+                      color: colors.text,
+                      borderColor: colors.border,
+                      backgroundColor: isDark ? '#0F172A' : '#F8FAFC',
+                    },
+                  ]}
+                />
+
+                <TextInput
+                  value={closeReason}
+                  onChangeText={setCloseReason}
+                  placeholder="Reason / Note (optional)"
+                  placeholderTextColor={colors.textSecondary}
+                  style={[
+                    styles.alarmModalInput,
+                    {
+                      color: colors.text,
+                      borderColor: colors.border,
+                      backgroundColor: isDark ? '#0F172A' : '#F8FAFC',
+                    },
+                  ]}
+                />
+
+                <View style={{ flexDirection: 'row', gap: 10, marginTop: 6 }}>
+                  <Pressable
+                    onPress={() => setCloseModalVisible(false)}
+                    style={[styles.alarmBtnSecondary, { flex: 1, borderColor: colors.border }]}
+                  >
+                    <Text style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>Cancel</Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={handleForceCloseOrder}
+                    disabled={closingOrder}
+                    style={[styles.alarmBtnPrimary, { flex: 1, backgroundColor: '#16A34A' }]}
+                  >
+                    {closingOrder ? (
+                      <ActivityIndicator size="small" color="#FFFFFF" />
+                    ) : (
+                      <>
+                        <Ionicons name="checkmark-done" size={16} color="#FFFFFF" />
+                        <Text style={styles.alarmBtnPrimaryText}>Closed</Text>
+                      </>
+                    )}
+                  </Pressable>
+                </View>
+              </View>
+            </View>
+          </Modal>
 
           <View
             style={[

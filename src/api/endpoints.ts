@@ -106,6 +106,15 @@ export const scansApi = {
     const res = await apiClient.post('/scans/close-rgp', { rgpNo, reason });
     return res.data;
   },
+
+  forceClose: async (payload: {
+    docNumber: string;
+    docType?: 'AUTO' | 'PO' | 'ZIP' | 'DORI' | 'RGP';
+    reason?: string;
+  }): Promise<{ success: boolean; docType: string; docNumber: string; addedStages: number; message: string }> => {
+    const res = await apiClient.post('/scans/force-close', payload);
+    return res.data;
+  },
 };
 
 export const materialsApi = {
