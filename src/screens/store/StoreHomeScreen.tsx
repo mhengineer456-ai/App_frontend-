@@ -135,16 +135,7 @@ export const StoreHomeScreen: React.FC = () => {
     const list: (GateEntryRecord & { supplier?: string; currentStage?: string })[] = [];
     const seenKeys = new Set<string>();
 
-    // 1. Newly created scans in local store
-    for (const rec of gateRecords) {
-      const key = (rec.poNumber || rec.rgpNumber || rec.lotNumber || rec.id).toUpperCase();
-      if (!seenKeys.has(key)) {
-        seenKeys.add(key);
-        list.push(rec);
-      }
-    }
-
-    // 2. Production POs from Railway database
+    // 1. Production POs from Railway database (always fresher than local cache)
     if (trackingData?.pos) {
       for (const po of trackingData.pos) {
         if (po.gateInwardScan || po.storeScan || po.supervisorScan) {
@@ -259,6 +250,25 @@ export const StoreHomeScreen: React.FC = () => {
         }
       }
     }
+
+    // 3. Offline/local fallback scans not yet in trackingData
+    for (const rec of gateRecords) {
+      const key = (rec.poNumber || rec.rgpNumber || rec.lotNumber || rec.id).toUpperCase();
+      if (!seenKeys.has(key)) {
+        seenKeys.add(key);
+        list.push(rec);
+      }
+    }
+
+    // Always sort newest scan first so latest Gate / Store entries appear at the top
+    const getLatestMs = (r: GateEntryRecord) => {
+      const times = [r.supervisorScannedAt, r.storeScannedAt, r.gateScannedAt]
+        .filter(Boolean)
+        .map((t) => new Date(t!).getTime())
+        .filter((n) => !Number.isNaN(n));
+      return times.length ? Math.max(...times) : 0;
+    };
+    list.sort((a, b) => getLatestMs(b) - getLatestMs(a));
 
     return list;
   }, [gateRecords, trackingData, lotSupervisorMap]);
