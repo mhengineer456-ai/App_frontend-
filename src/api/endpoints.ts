@@ -97,6 +97,17 @@ export const scansApi = {
     return res.data;
   },
 
+  getScannerDetails: async (params?: {
+    q?: string;
+    status?: 'pending' | 'complete';
+    billType?: 'PO' | 'DORI_PO' | 'ZIP_PO' | 'RGP' | 'OTHER';
+    page?: number;
+    limit?: number;
+  }): Promise<{ items: any[]; page: number; hasMore: boolean }> => {
+    const res = await apiClient.get('/scans/scanner-details', { params });
+    return res.data;
+  },
+
   closePo: async (poNumber: string, reason?: string): Promise<{ success: boolean; message: string }> => {
     const res = await apiClient.post('/scans/close-po', { poNumber, reason });
     return res.data;

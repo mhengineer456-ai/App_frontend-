@@ -58,10 +58,12 @@ export const StoreHomeScreen: React.FC = () => {
     socketService.connect();
     const unsubStatus = socketService.onStatusChange(() => {
       queryClient.invalidateQueries({ queryKey: ['tracking-summary'] });
+      queryClient.invalidateQueries({ queryKey: ['scanner-details'] });
       queryClient.invalidateQueries({ queryKey: ['myScans'] });
     });
     const unsubNotif = socketService.onNotification(() => {
       queryClient.invalidateQueries({ queryKey: ['tracking-summary'] });
+      queryClient.invalidateQueries({ queryKey: ['scanner-details'] });
       queryClient.invalidateQueries({ queryKey: ['myScans'] });
     });
     return () => {
@@ -84,6 +86,12 @@ export const StoreHomeScreen: React.FC = () => {
   } = useQuery({
     queryKey: ['tracking-summary'],
     queryFn: () => scansApi.getTrackingSummary(),
+    refetchInterval: 10000,
+  });
+
+  const { data: scannerDetailsData, refetch: refetchScannerDetails } = useQuery({
+    queryKey: ['scanner-details'],
+    queryFn: () => scansApi.getScannerDetails({ limit: 80 }),
     refetchInterval: 10000,
   });
 
@@ -264,7 +272,57 @@ export const StoreHomeScreen: React.FC = () => {
       }
     }
 
-    // 3. Offline/local fallback scans not yet in trackingData
+    // 3. Merge live scanner_details_app rows (ensures every today's Gate/Store scan shows even if outside tracking-summary LIMIT)
+    if (scannerDetailsData?.items) {
+      for (const sd of scannerDetailsData.items) {
+        const key = String(sd.poNo || '').trim().toUpperCase();
+        if (!key || seenKeys.has(key)) continue;
+        seenKeys.add(key);
+
+        const bt = String(sd.billType || '').toUpperCase();
+        const isRgp = bt === 'RGP' || key.startsWith('RGP');
+        const resolvedDocType: any =
+          isRgp
+            ? 'RGP'
+            : bt === 'ZIP_PO' || key.startsWith('ZIP')
+            ? 'ZIP'
+            : bt === 'DORI_PO' || key.startsWith('DORI') || key.startsWith('DOORI')
+            ? 'DORI'
+            : 'PO';
+
+        const stage = String(sd.currentStage || '').toUpperCase();
+        let itemStatus: GateEntryRecord['status'] = 'with_gate_person';
+        if (stage === 'CLOSED' || sd.supervisorScan || sd.status === 'complete') {
+          itemStatus = 'picked_by_supervisor';
+        } else if (stage === 'AT_STORE' || sd.storeScan) {
+          itemStatus = 'received_by_store';
+        }
+
+        list.push({
+          id: `sd-${sd.id}`,
+          docType: resolvedDocType,
+          poNumber: isRgp ? undefined : sd.poNo,
+          rgpNumber: isRgp ? sd.poNo : undefined,
+          lotNumber: sd.poNo,
+          materialName: sd.materialName || `${resolvedDocType} Material`,
+          quantity: '1 PCS',
+          supplier: sd.supplierName || 'Supplier',
+          gateOperatorId: 1,
+          gateOperatorName: sd.gateIn || sd.gateOut || 'Gate Security',
+          gateScannedAt: sd.gateInAt || sd.gateOutAt || sd.createdAt || '',
+          assignedSupervisorName: sd.assignedSupervisor || 'Sanjay',
+          status: itemStatus,
+          currentStage: stage || (itemStatus === 'received_by_store' ? 'AT_STORE' : 'AT_GATE'),
+          storeOperatorName: sd.storeScan || undefined,
+          storeScannedAt: sd.storeScanAt || undefined,
+          supervisorName: sd.supervisorScan || undefined,
+          supervisorScannedAt: sd.supervisorScanAt || undefined,
+          notes: `Stage: ${stage || 'GATE_INWARD'}`,
+        });
+      }
+    }
+
+    // 4. Offline/local fallback scans not yet in trackingData
     for (const rec of gateRecords) {
       const key = (rec.poNumber || rec.rgpNumber || rec.lotNumber || rec.id).toUpperCase();
       if (!seenKeys.has(key)) {
@@ -284,7 +342,7 @@ export const StoreHomeScreen: React.FC = () => {
     list.sort((a, b) => getLatestMs(b) - getLatestMs(a));
 
     return list;
-  }, [gateRecords, trackingData, lotSupervisorMap]);
+  }, [gateRecords, trackingData, scannerDetailsData, lotSupervisorMap]);
 
   // Buckets
   const awaitingCollection = useMemo(
@@ -377,6 +435,7 @@ export const StoreHomeScreen: React.FC = () => {
             refreshing={loadingTracking || isRefetching}
             onRefresh={() => {
               refetchTracking();
+              refetchScannerDetails();
             }}
             colors={['#7C3AED']}
             tintColor="#7C3AED"
