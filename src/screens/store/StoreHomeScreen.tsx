@@ -39,6 +39,19 @@ export const StoreHomeScreen: React.FC = () => {
 
   const [activeFilter, setActiveFilter] = useState<StoreFilterTab>('awaiting');
   const [typeFilter, setTypeFilter] = useState<'ALL' | 'PO' | 'ZIP' | 'DORI' | 'RGP'>('ALL');
+  const [todayOnly, setTodayOnly] = useState(false);
+
+  const isSameLocalDay = (iso?: string | null) => {
+    if (!iso) return false;
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return false;
+    const now = new Date();
+    return (
+      d.getFullYear() === now.getFullYear() &&
+      d.getMonth() === now.getMonth() &&
+      d.getDate() === now.getDate()
+    );
+  };
 
   // Real-time Socket.IO listener for Store screen
   useEffect(() => {
@@ -305,6 +318,14 @@ export const StoreHomeScreen: React.FC = () => {
       default:
         base = liveRecords;
     }
+    if (todayOnly) {
+      base = base.filter(
+        (r) =>
+          isSameLocalDay(r.gateScannedAt) ||
+          isSameLocalDay(r.storeScannedAt) ||
+          isSameLocalDay(r.supervisorScannedAt)
+      );
+    }
     if (typeFilter === 'ALL') return base;
     return base.filter((r) => {
       const dt = (r.docType || 'PO').toUpperCase();
@@ -314,7 +335,7 @@ export const StoreHomeScreen: React.FC = () => {
       if (typeFilter === 'RGP') return dt === 'RGP' || num.startsWith('RGP');
       return dt === 'PO' && !num.startsWith('ZIP') && !num.startsWith('DORI') && !num.startsWith('DOORI') && !num.startsWith('RGP');
     });
-  }, [activeFilter, typeFilter, awaitingCollection, inStoreParcels, completedParcels, liveRecords]);
+  }, [activeFilter, typeFilter, todayOnly, awaitingCollection, inStoreParcels, completedParcels, liveRecords]);
 
   return (
     <View style={[styles.container, { backgroundColor: colors.surfaceSubtle, paddingTop: insets.top }]}>
@@ -519,13 +540,37 @@ export const StoreHomeScreen: React.FC = () => {
           </Pressable>
         </View>
 
-        {/* Doc Type Filter Chips (All / PO / ZIP / DORI / RGP) */}
+        {/* Doc Type Filter Chips (Today / All / PO / ZIP / DORI / RGP) */}
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.typeFilterRow}
           style={{ marginBottom: 12 }}
         >
+          <Pressable
+            onPress={() => setTodayOnly((prev) => !prev)}
+            style={[
+              styles.typeChip,
+              {
+                flexDirection: 'row',
+                gap: 4,
+                backgroundColor: todayOnly ? '#16A34A' : colors.surface,
+                borderColor: todayOnly ? '#16A34A' : colors.border,
+              },
+            ]}
+          >
+            <Ionicons name="today-outline" size={13} color={todayOnly ? '#FFFFFF' : '#16A34A'} />
+            <Text
+              numberOfLines={1}
+              style={[
+                styles.typeChipText,
+                { color: todayOnly ? '#FFFFFF' : '#16A34A' },
+              ]}
+            >
+              Today
+            </Text>
+          </Pressable>
+
           {(['ALL', 'PO', 'ZIP', 'DORI', 'RGP'] as const).map((t) => {
             const active = typeFilter === t;
             return (
@@ -588,10 +633,11 @@ export const StoreHomeScreen: React.FC = () => {
               const isInStore = item.status === 'received_by_store' || item.status === 'with_store_person';
               const isClosed = item.status === 'picked_by_supervisor' || item.status === 'picked_up' || item.currentStage === 'CLOSED';
               const displayLot = item.poNumber || item.rgpNumber || item.lotNumber;
+              const isTodayArrival = isSameLocalDay(item.gateScannedAt) || isSameLocalDay(item.storeScannedAt);
 
               return (
                 <Card key={item.id} variant="elevated" padding={14} style={styles.parcelCard}>
-                  {/* Top Row: Doc Type, Lot Number, Status Badge */}
+                  {/* Top Row: Doc Type, Lot Number, TODAY Badge, Status Badge */}
                   <View style={styles.cardTopRow}>
                     <View style={styles.cardIdGroup}>
                       <View
@@ -603,6 +649,20 @@ export const StoreHomeScreen: React.FC = () => {
                         <Text style={styles.docTypeBadgeText}>{item.docType || 'PO'}</Text>
                       </View>
                       <Text style={[styles.cardIdText, { color: colors.text }]}>{displayLot}</Text>
+                      {isTodayArrival && (
+                        <View
+                          style={{
+                            backgroundColor: '#DCFCE7',
+                            paddingHorizontal: 7,
+                            paddingVertical: 2,
+                            borderRadius: 999,
+                            borderWidth: 1,
+                            borderColor: '#86EFAC',
+                          }}
+                        >
+                          <Text style={{ fontSize: 10, fontWeight: '800', color: '#15803D' }}>TODAY</Text>
+                        </View>
+                      )}
                     </View>
 
                     <View
