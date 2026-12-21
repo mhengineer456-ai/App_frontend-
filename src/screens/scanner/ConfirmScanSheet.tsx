@@ -146,14 +146,8 @@ export const ConfirmScanSheet: React.FC = () => {
     // Do NOT show all names by default; recommend only when user starts typing
     if (!q) return [];
 
-    const poolNames = [
-      ...(operatorNamesData?.names || []),
-      ...recentNames,
-      ...(user?.name ? [user.name] : []),
-      ...(lookupResult?.supervisor ? [lookupResult.supervisor] : []),
-      ...(lookupResult?.gateInwardScan?.scannedByName ? [lookupResult.gateInwardScan.scannedByName] : []),
-      ...(lookupResult?.storeScan?.scannedByName ? [lookupResult.storeScan.scannedByName] : []),
-    ];
+    // Show ONLY Admin-added names (and match prefix, e.g. "s" -> "Surender", not "Ayush")
+    const poolNames = operatorNamesData?.names || [];
     const unique: string[] = [];
     const seen = new Set<string>();
     for (const raw of poolNames) {
@@ -165,16 +159,15 @@ export const ConfirmScanSheet: React.FC = () => {
         unique.push(clean);
       }
     }
-    const matches = unique.filter((n) => n.toLowerCase().includes(q) && n.toLowerCase() !== q);
-    // Prioritize prefix matches (e.g. "s" -> "Surender" first)
-    matches.sort((a, b) => {
-      const aStarts = a.toLowerCase().startsWith(q) ? 0 : 1;
-      const bStarts = b.toLowerCase().startsWith(q) ? 0 : 1;
-      if (aStarts !== bStarts) return aStarts - bStarts;
-      return a.localeCompare(b);
-    });
-    return matches.slice(0, 8);
-  }, [operatorNamesData?.names, recentNames, user?.name, lookupResult, inspectorName]);
+    return unique
+      .filter((n) => {
+        const lower = n.toLowerCase();
+        if (lower === q) return false;
+        return lower.startsWith(q) || lower.split(/\s+/).some((part) => part.startsWith(q));
+      })
+      .sort((a, b) => a.localeCompare(b))
+      .slice(0, 8);
+  }, [operatorNamesData?.names, inspectorName]);
 
   // Auto-fetch data from Railway database
   useEffect(() => {
