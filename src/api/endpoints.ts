@@ -127,7 +127,7 @@ export const scansApi = {
     return res.data;
   },
 
-  getSheetCompare: async (limit = 50): Promise<{
+  getSheetCompare: async (limit = 200, date?: string): Promise<{
     total: number;
     syncedCount: number;
     outOfSyncCount: number;
@@ -150,7 +150,9 @@ export const scansApi = {
       mismatchReason: string;
     }>;
   }> => {
-    const res = await apiClient.get('/scans/sheet-compare', { params: { limit } });
+    const res = await apiClient.get('/scans/sheet-compare', {
+      params: date ? { limit, date } : { limit },
+    });
     return res.data;
   },
 
