@@ -148,7 +148,9 @@ export const DashboardScreen: React.FC = () => {
     queryKey: ['dashboardSummary', selectedDateStr ?? 'all'],
     queryFn: () => dashboardApi.getSummary(selectedDateStr),
     placeholderData: (prev) => prev,
-    retry: 1,
+    retry: 3,
+    retryDelay: 3000,
+    refetchInterval: (query) => (query.state.status === 'error' ? 10000 : false),
   });
 
   // Also query /scans?from&to when a specific date is picked (works even if Render /dashboard/summary isn't redeployed yet)
