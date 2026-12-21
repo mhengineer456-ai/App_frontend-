@@ -28,6 +28,7 @@ import { Card } from '../../components/Card';
 import { Button } from '../../components/Button';
 import { TextField } from '../../components/TextField';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
+import { SheetCompareModal } from '../../components/SheetCompareModal';
 import { useToast } from '../../components/Toast';
 
 const passwordSchema = z.object({
@@ -70,71 +71,6 @@ export const ProfileScreen: React.FC = () => {
 
   // Admin Google Sheet vs MySQL Compare & Sync
   const [compareModalVisible, setCompareModalVisible] = useState(false);
-  const [compareLoading, setCompareLoading] = useState(false);
-  const [compareFilter, setCompareFilter] = useState<'all' | 'out_of_sync'>('out_of_sync');
-  const [compareData, setCompareData] = useState<{
-    total: number;
-    syncedCount: number;
-    outOfSyncCount: number;
-    items: Array<any>;
-  } | null>(null);
-  const [syncingBillNo, setSyncingBillNo] = useState<string | null>(null);
-
-  const loadSheetCompare = async () => {
-    try {
-      setCompareLoading(true);
-      const res = await scansApi.getSheetCompare(50);
-      setCompareData(res);
-    } catch (err: any) {
-      showToast({ message: getErrorMessage(err, 'Failed to compare Sheet vs MySQL'), type: 'error' });
-    } finally {
-      setCompareLoading(false);
-    }
-  };
-
-  const handleSyncSingleToSheet = async (item: any) => {
-    try {
-      setSyncingBillNo(item.billNo);
-      const res = await scansApi.syncSheetOne({
-        billNo: item.billNo,
-        docType: item.docType,
-        scanStage: item.scanStage,
-        scannedByName: item.scannedByName,
-        status: item.mysqlStatus,
-        note: item.note,
-      });
-      showToast({
-        message: res.message || `${item.billNo} synced to Google Sheet`,
-        type: res.success ? 'success' : 'error',
-      });
-      await loadSheetCompare();
-    } catch (err: any) {
-      showToast({ message: getErrorMessage(err, 'Failed to sync to Google Sheet'), type: 'error' });
-    } finally {
-      setSyncingBillNo(null);
-    }
-  };
-
-  const handleSyncAllOutOfSync = async () => {
-    const outItems = (compareData?.items || []).filter((i) => !i.inSync);
-    if (!outItems.length) {
-      showToast({ message: 'All scans are already synced with Google Sheet!', type: 'success' });
-      return;
-    }
-    try {
-      setSyncingBillNo('ALL');
-      const res = await scansApi.syncSheetOne({ items: outItems });
-      showToast({
-        message: res.message || `Synced ${outItems.length} items to Google Sheet`,
-        type: res.success ? 'success' : 'info',
-      });
-      await loadSheetCompare();
-    } catch (err: any) {
-      showToast({ message: getErrorMessage(err, 'Bulk sync failed'), type: 'error' });
-    } finally {
-      setSyncingBillNo(null);
-    }
-  };
 
   const handleForceCloseOrder = async () => {
     const num = closeDocNumber.trim();
@@ -555,10 +491,7 @@ export const ProfileScreen: React.FC = () => {
           </Pressable>
 
           <Pressable
-            onPress={() => {
-              setCompareModalVisible(true);
-              loadSheetCompare();
-            }}
+            onPress={() => setCompareModalVisible(true)}
             style={[
               styles.adminBannerCard,
               {
@@ -583,207 +516,10 @@ export const ProfileScreen: React.FC = () => {
             </View>
           </Pressable>
 
-          {/* Modal: Google Sheet vs MySQL Compare & Sync */}
-          <Modal
+          <SheetCompareModal
             visible={compareModalVisible}
-            transparent
-            animationType="slide"
-            onRequestClose={() => setCompareModalVisible(false)}
-          >
-            <View style={styles.modalOverlay}>
-              <View style={[styles.modalContent, { backgroundColor: colors.surface, maxHeight: '88%', padding: 16 }]}>
-                <View style={styles.modalHeader}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={[styles.modalTitle, { color: colors.text }]}>
-                      Google Sheet vs MySQL Compare
-                    </Text>
-                    <Text style={{ fontSize: 11.5, color: colors.textSecondary, marginTop: 2 }}>
-                      Live comparison of scanned Gate/Store/Supervisor records
-                    </Text>
-                  </View>
-                  <Pressable onPress={() => setCompareModalVisible(false)} hitSlop={8}>
-                    <Ionicons name="close" size={22} color={colors.textSecondary} />
-                  </Pressable>
-                </View>
-
-                {/* Summary Bar */}
-                {compareData && (
-                  <View style={{ flexDirection: 'row', gap: 8, marginBottom: 10 }}>
-                    <View style={{ flex: 1, padding: 8, borderRadius: 10, backgroundColor: '#DCFCE7', alignItems: 'center' }}>
-                      <Text style={{ fontSize: 15, fontWeight: '800', color: '#15803D' }}>{compareData.syncedCount}</Text>
-                      <Text style={{ fontSize: 10.5, fontWeight: '700', color: '#166534' }}>Synced ✓</Text>
-                    </View>
-                    <View style={{ flex: 1, padding: 8, borderRadius: 10, backgroundColor: '#FEE2E2', alignItems: 'center' }}>
-                      <Text style={{ fontSize: 15, fontWeight: '800', color: '#DC2626' }}>{compareData.outOfSyncCount}</Text>
-                      <Text style={{ fontSize: 10.5, fontWeight: '700', color: '#991B1B' }}>Not Updated</Text>
-                    </View>
-                    <View style={{ flex: 1, padding: 8, borderRadius: 10, backgroundColor: colors.surfaceSubtle, alignItems: 'center' }}>
-                      <Text style={{ fontSize: 15, fontWeight: '800', color: colors.text }}>{compareData.total}</Text>
-                      <Text style={{ fontSize: 10.5, fontWeight: '700', color: colors.textSecondary }}>Checked</Text>
-                    </View>
-                  </View>
-                )}
-
-                {/* Filter + Action Row */}
-                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 10 }}>
-                  <View style={{ flexDirection: 'row', gap: 6 }}>
-                    <Pressable
-                      onPress={() => setCompareFilter('out_of_sync')}
-                      style={{
-                        paddingHorizontal: 10,
-                        paddingVertical: 5,
-                        borderRadius: 999,
-                        backgroundColor: compareFilter === 'out_of_sync' ? '#DC2626' : colors.surfaceSubtle,
-                      }}
-                    >
-                      <Text style={{ fontSize: 11.5, fontWeight: '700', color: compareFilter === 'out_of_sync' ? '#FFFFFF' : colors.textSecondary }}>
-                        Not Updated ({compareData?.outOfSyncCount || 0})
-                      </Text>
-                    </Pressable>
-                    <Pressable
-                      onPress={() => setCompareFilter('all')}
-                      style={{
-                        paddingHorizontal: 10,
-                        paddingVertical: 5,
-                        borderRadius: 999,
-                        backgroundColor: compareFilter === 'all' ? '#2563EB' : colors.surfaceSubtle,
-                      }}
-                    >
-                      <Text style={{ fontSize: 11.5, fontWeight: '700', color: compareFilter === 'all' ? '#FFFFFF' : colors.textSecondary }}>
-                        All ({compareData?.total || 0})
-                      </Text>
-                    </Pressable>
-                  </View>
-
-                  <View style={{ flexDirection: 'row', gap: 6 }}>
-                    <Pressable
-                      onPress={loadSheetCompare}
-                      disabled={compareLoading}
-                      style={{ padding: 6, borderRadius: 8, borderWidth: 1, borderColor: colors.border }}
-                    >
-                      <Ionicons name="refresh" size={16} color={colors.primary} />
-                    </Pressable>
-                    {(compareData?.outOfSyncCount || 0) > 0 && (
-                      <Pressable
-                        onPress={handleSyncAllOutOfSync}
-                        disabled={syncingBillNo !== null}
-                        style={{
-                          flexDirection: 'row',
-                          alignItems: 'center',
-                          gap: 4,
-                          paddingHorizontal: 10,
-                          paddingVertical: 6,
-                          borderRadius: 8,
-                          backgroundColor: '#D97706',
-                        }}
-                      >
-                        {syncingBillNo === 'ALL' ? (
-                          <ActivityIndicator size="small" color="#FFFFFF" />
-                        ) : (
-                          <>
-                            <Ionicons name="cloud-upload-outline" size={14} color="#FFFFFF" />
-                            <Text style={{ fontSize: 11.5, fontWeight: '700', color: '#FFFFFF' }}>Sync All</Text>
-                          </>
-                        )}
-                      </Pressable>
-                    )}
-                  </View>
-                </View>
-
-                <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 420 }}>
-                  {compareLoading ? (
-                    <View style={{ paddingVertical: 30, alignItems: 'center', gap: 8 }}>
-                      <ActivityIndicator size="large" color="#D97706" />
-                      <Text style={{ fontSize: 12.5, color: colors.textSecondary }}>Comparing MySQL & Google Sheets...</Text>
-                    </View>
-                  ) : (() => {
-                    const visibleItems = (compareData?.items || []).filter((i) =>
-                      compareFilter === 'all' ? true : !i.inSync
-                    );
-                    if (visibleItems.length === 0) {
-                      return (
-                        <View style={{ paddingVertical: 28, alignItems: 'center', gap: 6 }}>
-                          <Ionicons name="checkmark-done-circle" size={38} color="#16A34A" />
-                          <Text style={{ fontSize: 14, fontWeight: '700', color: colors.text }}>
-                            All Scans Synced with Google Sheet!
-                          </Text>
-                        </View>
-                      );
-                    }
-                    return visibleItems.map((it) => (
-                      <View
-                        key={`${it.id}-${it.billNo}`}
-                        style={{
-                          borderWidth: 1,
-                          borderColor: it.inSync ? '#BBF7D0' : '#FECACA',
-                          backgroundColor: it.inSync
-                            ? (isDark ? 'rgba(22,163,74,0.08)' : '#F0FDF4')
-                            : (isDark ? 'rgba(220,38,38,0.08)' : '#FEF2F2'),
-                          borderRadius: 12,
-                          padding: 10,
-                          marginBottom: 8,
-                          gap: 4,
-                        }}
-                      >
-                        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                            <View style={{ backgroundColor: '#2563EB', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 }}>
-                              <Text style={{ fontSize: 10, fontWeight: '800', color: '#FFFFFF' }}>{it.docType}</Text>
-                            </View>
-                            <Text style={{ fontSize: 13.5, fontWeight: '800', color: colors.text }}>{it.billNo}</Text>
-                          </View>
-                          <Text style={{ fontSize: 11, fontWeight: '800', color: it.inSync ? '#16A34A' : '#DC2626' }}>
-                            {it.inSync ? '✓ Synced' : '⚠ Not Updated'}
-                          </Text>
-                        </View>
-
-                        <Text style={{ fontSize: 11.5, color: colors.text }}>
-                          MySQL: <Text style={{ fontWeight: '700' }}>{it.scanStage}</Text> • {it.scannedByName}
-                        </Text>
-                        <Text style={{ fontSize: 11.5, color: colors.textSecondary }}>
-                          Google Sheet: <Text style={{ fontWeight: '700' }}>{it.sheetStatus}</Text>
-                          {it.sheetGateInfo ? ` • ${it.sheetGateInfo}` : ''}
-                        </Text>
-                        {!it.inSync && it.mismatchReason ? (
-                          <Text style={{ fontSize: 11, color: '#DC2626', fontWeight: '600' }}>
-                            {it.mismatchReason}
-                          </Text>
-                        ) : null}
-
-                        {!it.inSync && (
-                          <Pressable
-                            onPress={() => handleSyncSingleToSheet(it)}
-                            disabled={syncingBillNo !== null}
-                            style={{
-                              marginTop: 4,
-                              flexDirection: 'row',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              gap: 6,
-                              backgroundColor: '#2563EB',
-                              paddingVertical: 7,
-                              borderRadius: 8,
-                            }}
-                          >
-                            {syncingBillNo === it.billNo ? (
-                              <ActivityIndicator size="small" color="#FFFFFF" />
-                            ) : (
-                              <>
-                                <Ionicons name="sync" size={14} color="#FFFFFF" />
-                                <Text style={{ fontSize: 12, fontWeight: '700', color: '#FFFFFF' }}>
-                                  Sync to Google Sheet
-                                </Text>
-                              </>
-                            )}
-                          </Pressable>
-                        )}
-                      </View>
-                    ));
-                  })()}
-                </ScrollView>
-              </View>
-            </View>
-          </Modal>
+            onClose={() => setCompareModalVisible(false)}
+          />
 
           <Pressable
             onPress={() => setCloseModalVisible(true)}

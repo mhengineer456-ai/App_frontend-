@@ -27,6 +27,7 @@ import { SectionHeader } from '../../components/SectionHeader';
 import { Avatar } from '../../components/Avatar';
 import { StatusChip } from '../../components/StatusChip';
 import { Skeleton } from '../../components/Skeleton';
+import { SheetCompareModal } from '../../components/SheetCompareModal';
 import { formatTimeAgo, formatShortDate } from '../../utils/formatters';
 import { useTrackingStore } from '../../store/trackingStore';
 import { ScanStatus } from '../../api/types';
@@ -54,6 +55,7 @@ export const DashboardScreen: React.FC = () => {
   const [showNativePicker, setShowNativePicker] = useState(false);
   const [webDateModalVisible, setWebDateModalVisible] = useState(false);
   const [webDateInput, setWebDateInput] = useState(() => new Date().toISOString().slice(0, 10));
+  const [sheetCompareVisible, setSheetCompareVisible] = useState(false);
 
   const formatLocalYmd = (d: Date) => {
     const y = d.getFullYear();
@@ -562,6 +564,39 @@ export const DashboardScreen: React.FC = () => {
           accentColor={palette.status.pending.fg}
         />
       </View>
+
+      {/* Google Sheet vs MySQL Gate Sync Report Card */}
+      <Pressable
+        onPress={() => setSheetCompareVisible(true)}
+        style={[
+          styles.componentBanner,
+          {
+            marginTop: 14,
+            backgroundColor: isDark ? 'rgba(245, 158, 11, 0.14)' : '#FFFBEB',
+            borderColor: isDark ? '#F59E0B' : '#FDE68A',
+          },
+        ]}
+      >
+        <View style={[styles.componentBannerIcon, { backgroundColor: 'rgba(245, 158, 11, 0.18)' }]}>
+          <Ionicons name="git-compare" size={20} color="#D97706" />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={[styles.componentBannerTitle, { color: colors.text }]}>
+            Sheet vs MySQL Gate Sync Report
+          </Text>
+          <Text style={[styles.componentBannerSubtitle, { color: colors.textSecondary }]}>
+            See which Gate scans are not updated in Google Sheet, export PDF & sync
+          </Text>
+        </View>
+        <View style={[styles.componentBannerAction, { backgroundColor: '#D97706' }]}>
+          <Text style={[styles.componentBannerActionText, { color: '#FFFFFF' }]}>Report</Text>
+        </View>
+      </Pressable>
+
+      <SheetCompareModal
+        visible={sheetCompareVisible}
+        onClose={() => setSheetCompareVisible(false)}
+      />
 
       {/* Last 7 Days Activity Bar Chart */}
       <Card style={styles.chartCard}>
