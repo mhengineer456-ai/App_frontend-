@@ -72,6 +72,53 @@ export const ProfileScreen: React.FC = () => {
   // Admin Google Sheet vs MySQL Compare & Sync
   const [compareModalVisible, setCompareModalVisible] = useState(false);
 
+  // Admin Gate / Operator Name Suggestions Settings
+  const [namesModalVisible, setNamesModalVisible] = useState(false);
+  const [newOperatorName, setNewOperatorName] = useState('');
+  const [operatorNamesList, setOperatorNamesList] = useState<Array<{ id: number; name: string; role: string }>>([]);
+  const [loadingNames, setLoadingNames] = useState(false);
+  const [savingName, setSavingName] = useState(false);
+
+  const loadOperatorNames = async () => {
+    try {
+      setLoadingNames(true);
+      const res = await scansApi.getOperatorNames();
+      setOperatorNamesList(res.items || []);
+    } catch (err: any) {
+      showToast({ message: getErrorMessage(err, 'Failed to load names'), type: 'error' });
+    } finally {
+      setLoadingNames(false);
+    }
+  };
+
+  const handleAddOperatorName = async () => {
+    const clean = newOperatorName.trim();
+    if (!clean) return;
+    try {
+      setSavingName(true);
+      const res = await scansApi.addOperatorName(clean, 'gate');
+      setOperatorNamesList(res.items || []);
+      setNewOperatorName('');
+      queryClient.invalidateQueries({ queryKey: ['operator-names'] });
+      showToast({ message: `Added "${clean}" to name suggestions`, type: 'success' });
+    } catch (err: any) {
+      showToast({ message: getErrorMessage(err, 'Failed to add name'), type: 'error' });
+    } finally {
+      setSavingName(false);
+    }
+  };
+
+  const handleDeleteOperatorName = async (id: number, name: string) => {
+    try {
+      const res = await scansApi.deleteOperatorName(id);
+      setOperatorNamesList(res.items || []);
+      queryClient.invalidateQueries({ queryKey: ['operator-names'] });
+      showToast({ message: `Removed "${name}"`, type: 'info' });
+    } catch (err: any) {
+      showToast({ message: getErrorMessage(err, 'Failed to remove name'), type: 'error' });
+    }
+  };
+
   const handleForceCloseOrder = async () => {
     const num = closeDocNumber.trim();
     if (!num) {
@@ -520,6 +567,137 @@ export const ProfileScreen: React.FC = () => {
             visible={compareModalVisible}
             onClose={() => setCompareModalVisible(false)}
           />
+
+          <Pressable
+            onPress={() => {
+              setNamesModalVisible(true);
+              loadOperatorNames();
+            }}
+            style={[
+              styles.adminBannerCard,
+              {
+                backgroundColor: isDark ? 'rgba(124, 58, 237, 0.14)' : '#F5F3FF',
+                borderColor: isDark ? '#8B5CF6' : '#DDD6FE',
+              },
+            ]}
+          >
+            <View style={[styles.adminBannerIcon, { backgroundColor: 'rgba(124, 58, 237, 0.16)' }]}>
+              <Ionicons name="people" size={20} color="#7C3AED" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.adminBannerTitle, { color: colors.text }]}>
+                Gate / Operator Name Settings
+              </Text>
+              <Text style={[styles.adminBannerSubtitle, { color: colors.textSecondary }]}>
+                Add names (e.g. Surender) — recommended only while typing
+              </Text>
+            </View>
+            <View style={[styles.adminBannerAction, { backgroundColor: '#7C3AED' }]}>
+              <Text style={[styles.adminBannerActionText, { color: '#FFFFFF' }]}>Manage</Text>
+            </View>
+          </Pressable>
+
+          {/* Modal: Gate / Operator Name Suggestions */}
+          <Modal
+            visible={namesModalVisible}
+            transparent
+            animationType="fade"
+            onRequestClose={() => setNamesModalVisible(false)}
+          >
+            <View style={styles.modalOverlay}>
+              <View style={[styles.modalContent, { backgroundColor: colors.surface, maxHeight: '85%' }]}>
+                <View style={styles.modalHeader}>
+                  <Text style={[styles.modalTitle, { color: colors.text }]}>
+                    Gate / Operator Names
+                  </Text>
+                  <Pressable onPress={() => setNamesModalVisible(false)} hitSlop={8}>
+                    <Ionicons name="close" size={22} color={colors.textSecondary} />
+                  </Pressable>
+                </View>
+
+                <Text style={[styles.alarmModalDesc, { color: colors.textSecondary }]}>
+                  Add operator names (e.g. Surender). Names stay hidden by default and appear only when typing matching letters.
+                </Text>
+
+                <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12 }}>
+                  <TextInput
+                    value={newOperatorName}
+                    onChangeText={setNewOperatorName}
+                    placeholder="Enter name (e.g. Surender)"
+                    placeholderTextColor={colors.textSecondary}
+                    style={[
+                      styles.alarmModalInput,
+                      {
+                        flex: 1,
+                        marginBottom: 0,
+                        color: colors.text,
+                        borderColor: colors.border,
+                        backgroundColor: isDark ? '#0F172A' : '#F8FAFC',
+                      },
+                    ]}
+                  />
+                  <Pressable
+                    onPress={handleAddOperatorName}
+                    disabled={savingName}
+                    style={{
+                      backgroundColor: '#7C3AED',
+                      paddingHorizontal: 16,
+                      borderRadius: 10,
+                      justifyContent: 'center',
+                      alignItems: 'center',
+                    }}
+                  >
+                    {savingName ? (
+                      <ActivityIndicator size="small" color="#FFFFFF" />
+                    ) : (
+                      <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 13 }}>Add</Text>
+                    )}
+                  </Pressable>
+                </View>
+
+                <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 280 }}>
+                  {loadingNames ? (
+                    <ActivityIndicator size="small" color="#7C3AED" style={{ marginVertical: 20 }} />
+                  ) : operatorNamesList.length === 0 ? (
+                    <Text style={{ textAlign: 'center', color: colors.textSecondary, fontSize: 12.5, paddingVertical: 20 }}>
+                      No names added yet. Add a name above (e.g. Surender).
+                    </Text>
+                  ) : (
+                    operatorNamesList.map((item) => (
+                      <View
+                        key={item.id}
+                        style={{
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          paddingVertical: 10,
+                          paddingHorizontal: 12,
+                          borderRadius: 10,
+                          borderWidth: 1,
+                          borderColor: colors.border,
+                          marginBottom: 6,
+                          backgroundColor: colors.surfaceSubtle,
+                        }}
+                      >
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                          <Ionicons name="person-circle-outline" size={18} color="#7C3AED" />
+                          <Text style={{ fontSize: 13.5, fontWeight: '700', color: colors.text }}>
+                            {item.name}
+                          </Text>
+                        </View>
+                        <Pressable
+                          onPress={() => handleDeleteOperatorName(item.id, item.name)}
+                          hitSlop={8}
+                        >
+                          <Ionicons name="trash-outline" size={18} color="#DC2626" />
+                        </Pressable>
+                      </View>
+                    ))
+                  )}
+                </ScrollView>
+              </View>
+            </View>
+          </Modal>
 
           <Pressable
             onPress={() => setCloseModalVisible(true)}

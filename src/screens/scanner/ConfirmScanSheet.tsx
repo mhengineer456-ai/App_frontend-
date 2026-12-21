@@ -13,7 +13,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { RootStackParamList } from '../../navigation/types';
 import { materialsApi, notificationsApi, scansApi } from '../../api/endpoints';
 import { apiClient, getErrorMessage } from '../../api/client';
@@ -135,8 +135,19 @@ export const ConfirmScanSheet: React.FC = () => {
       .catch(() => {});
   }, []);
 
+  const { data: operatorNamesData } = useQuery({
+    queryKey: ['operator-names'],
+    queryFn: () => scansApi.getOperatorNames(),
+    staleTime: 60000,
+  });
+
   const nameSuggestions = useMemo(() => {
+    const q = inspectorName.trim().toLowerCase();
+    // Do NOT show all names by default; recommend only when user starts typing
+    if (!q) return [];
+
     const poolNames = [
+      ...(operatorNamesData?.names || []),
       ...recentNames,
       ...(user?.name ? [user.name] : []),
       ...(lookupResult?.supervisor ? [lookupResult.supervisor] : []),
@@ -154,10 +165,16 @@ export const ConfirmScanSheet: React.FC = () => {
         unique.push(clean);
       }
     }
-    const q = inspectorName.trim().toLowerCase();
-    if (!q) return unique.slice(0, 8);
-    return unique.filter((n) => n.toLowerCase().includes(q) && n.toLowerCase() !== q).slice(0, 8);
-  }, [recentNames, user?.name, lookupResult, inspectorName]);
+    const matches = unique.filter((n) => n.toLowerCase().includes(q) && n.toLowerCase() !== q);
+    // Prioritize prefix matches (e.g. "s" -> "Surender" first)
+    matches.sort((a, b) => {
+      const aStarts = a.toLowerCase().startsWith(q) ? 0 : 1;
+      const bStarts = b.toLowerCase().startsWith(q) ? 0 : 1;
+      if (aStarts !== bStarts) return aStarts - bStarts;
+      return a.localeCompare(b);
+    });
+    return matches.slice(0, 8);
+  }, [operatorNamesData?.names, recentNames, user?.name, lookupResult, inspectorName]);
 
   // Auto-fetch data from Railway database
   useEffect(() => {
@@ -1326,7 +1343,7 @@ export const ConfirmScanSheet: React.FC = () => {
                 />
               }
             />
-            {(showNameSuggestions || inspectorName.trim().length > 0) && nameSuggestions.length > 0 && (
+            {(showNameSuggestions && inspectorName.trim().length > 0) && nameSuggestions.length > 0 && (
               <View style={{ marginTop: -4, marginBottom: 12 }}>
                 <ScrollView
                   horizontal

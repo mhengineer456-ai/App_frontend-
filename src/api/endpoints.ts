@@ -168,6 +168,32 @@ export const scansApi = {
     const res = await apiClient.post('/scans/sheet-sync-one', payload);
     return res.data;
   },
+
+  getOperatorNames: async (): Promise<{
+    items: Array<{ id: number; name: string; role: string }>;
+    names: string[];
+  }> => {
+    const res = await apiClient.get('/scans/operator-names');
+    return res.data;
+  },
+
+  addOperatorName: async (name: string, role = 'gate'): Promise<{
+    ok: boolean;
+    items: Array<{ id: number; name: string; role: string }>;
+    names: string[];
+  }> => {
+    const res = await apiClient.post('/scans/operator-names', { name, role });
+    return res.data;
+  },
+
+  deleteOperatorName: async (id: number): Promise<{
+    ok: boolean;
+    items: Array<{ id: number; name: string; role: string }>;
+    names: string[];
+  }> => {
+    const res = await apiClient.delete(`/scans/operator-names/${id}`);
+    return res.data;
+  },
 };
 
 export const materialsApi = {
