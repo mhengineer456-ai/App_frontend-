@@ -126,6 +126,46 @@ export const scansApi = {
     const res = await apiClient.post('/scans/force-close', payload);
     return res.data;
   },
+
+  getSheetCompare: async (limit = 50): Promise<{
+    total: number;
+    syncedCount: number;
+    outOfSyncCount: number;
+    items: Array<{
+      id: number;
+      billNo: string;
+      docType: string;
+      scanStage: string;
+      mysqlStatus: string;
+      scannedByName: string;
+      scannedAt: string;
+      note: string;
+      sheetFound: boolean;
+      sheetRef: string | null;
+      sheetStatus: string;
+      sheetGateInfo: string;
+      sheetReceivedInfo: string;
+      sheetUpdatedAt: string;
+      inSync: boolean;
+      mismatchReason: string;
+    }>;
+  }> => {
+    const res = await apiClient.get('/scans/sheet-compare', { params: { limit } });
+    return res.data;
+  },
+
+  syncSheetOne: async (payload: {
+    billNo?: string;
+    docType?: string;
+    scanStage?: string;
+    scannedByName?: string;
+    status?: string;
+    note?: string;
+    items?: any[];
+  }): Promise<{ success: boolean; message: string; ok?: boolean; response?: string; error?: string }> => {
+    const res = await apiClient.post('/scans/sheet-sync-one', payload);
+    return res.data;
+  },
 };
 
 export const materialsApi = {
