@@ -21,6 +21,15 @@ class SocketService {
   private hasLoggedConnectionError: boolean = false;
   private activeUser: { id: number; role: string; name?: string } | null = null;
   private webNetworkListenersBound: boolean = false;
+  private insideCompany: boolean = true;
+
+  public setInCompanyStatus(inside: boolean): void {
+    const wasOutside = !this.insideCompany;
+    this.insideCompany = inside;
+    if (wasOutside && inside && this.socket?.connected) {
+      this.syncMissedNotifications();
+    }
+  }
 
   private bindWebNetworkListeners(): void {
     if (this.webNetworkListenersBound || typeof window === 'undefined') return;
@@ -62,6 +71,7 @@ class SocketService {
   }
 
   private isNotificationForActiveUser(data: any): boolean {
+    if (!this.insideCompany) return false;
     if (!this.activeUser?.id) return false;
     if (!data) return false;
 

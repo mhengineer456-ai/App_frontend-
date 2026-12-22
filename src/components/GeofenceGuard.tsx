@@ -12,6 +12,9 @@ import {
 import * as Location from 'expo-location';
 import { Ionicons } from '@expo/vector-icons';
 import { useAppTheme } from '../theme';
+import { notificationsApi } from '../api/endpoints';
+import { getStoredAccessToken } from '../api/tokenStorage';
+import { socketService } from '../services/socketService';
 
 export const FACTORY_LAT = 30.9544842;
 export const FACTORY_LNG = 75.8577513;
@@ -39,9 +42,20 @@ export const GeofenceGuard: React.FC<{ children: React.ReactNode }> = ({ childre
   const [distanceMeters, setDistanceMeters] = useState<number | null>(null);
   const [errorMsg, setErrorMsg] = useState<string>('');
 
-  const updateStatus = useCallback((next: GeofenceStatus) => {
+  const updateStatus = useCallback((next: GeofenceStatus, dist: number | null = null) => {
     statusRef.current = next;
     setStatus((prev) => (prev === next ? prev : next));
+    if (next === 'allowed' || next === 'outside' || next === 'denied' || next === 'mocked') {
+      const inside = next === 'allowed';
+      socketService.setInCompanyStatus(inside);
+      getStoredAccessToken()
+        .then((tok) => {
+          if (tok) {
+            notificationsApi.updateLocationStatus({ insideCompany: inside, distanceMeters: dist }).catch(() => {});
+          }
+        })
+        .catch(() => {});
+    }
   }, []);
 
   const checkLocation = useCallback(async (silent = false) => {
@@ -83,7 +97,7 @@ export const GeofenceGuard: React.FC<{ children: React.ReactNode }> = ({ childre
         if (!silent || nextStatus !== 'allowed') {
           setDistanceMeters(dist);
         }
-        updateStatus(nextStatus);
+        updateStatus(nextStatus, dist);
         return;
       }
 
@@ -133,7 +147,7 @@ export const GeofenceGuard: React.FC<{ children: React.ReactNode }> = ({ childre
       if (!silent || nextStatus !== 'allowed') {
         setDistanceMeters(dist);
       }
-      updateStatus(nextStatus);
+      updateStatus(nextStatus, dist);
     } catch (err: any) {
       if (err?.code === 1) {
         updateStatus('denied');
@@ -155,9 +169,10 @@ export const GeofenceGuard: React.FC<{ children: React.ReactNode }> = ({ childre
       }
     });
 
+    // Check location every 30 minutes to gate notifications & company access
     const interval = setInterval(() => {
       checkLocation(true);
-    }, 120000);
+    }, 30 * 60 * 1000);
 
     return () => {
       sub.remove();

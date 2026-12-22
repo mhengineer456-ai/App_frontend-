@@ -418,6 +418,11 @@ export const notificationsApi = {
     const res = await apiClient.post<{ ok: boolean; eventId: string; testPoNumber: string }>('/notifications/alarm/test');
     return res.data;
   },
+
+  updateLocationStatus: async (payload: { insideCompany: boolean; distanceMeters?: number | null }): Promise<{ ok: boolean }> => {
+    const res = await apiClient.post<{ ok: boolean }>('/notifications/location-status', payload);
+    return res.data;
+  },
 };
 
 export const componentsApi = {
