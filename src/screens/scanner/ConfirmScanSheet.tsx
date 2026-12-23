@@ -468,7 +468,7 @@ export const ConfirmScanSheet: React.FC = () => {
       try {
         const createRes = await scansApi.createScan({
           lotNumber: canonicalLotNumber,
-          materialName: materialName.trim() || undefined,
+          materialName: materialName.trim().slice(0, 145) || undefined,
           status: effectiveStatus,
           scanStage,
           docType: isRgp ? 'RGP' : 'PO',
