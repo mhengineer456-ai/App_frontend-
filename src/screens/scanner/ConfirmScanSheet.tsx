@@ -491,18 +491,16 @@ export const ConfirmScanSheet: React.FC = () => {
         backendSaved = true;
         savedScanId = createRes?.scan?.id ?? null;
       } catch (backendErr: any) {
-        if (backendErr?.response?.data?.duplicate || backendErr?.response?.data?.code === 'ALREADY_SCANNED' || backendErr?.response?.data?.code === 'ALREADY_CLOSED') {
+        const errCode = backendErr?.response?.data?.code || backendErr?.response?.data?.error?.code;
+        if (backendErr?.response?.data?.duplicate || errCode === 'ALREADY_SCANNED' || errCode === 'ALREADY_CLOSED') {
           showToast({
-            message: backendErr.response.data.message || backendErr.response.data.error || 'Already scanned for this stage.',
+            message: getErrorMessage(backendErr, 'Already scanned for this stage.'),
             type: 'info',
           });
           navigation.goBack();
           return;
         }
-        backendSaveErrorMsg =
-          backendErr?.response?.data?.error ||
-          backendErr?.message ||
-          'Could not connect to database server.';
+        backendSaveErrorMsg = getErrorMessage(backendErr, 'Could not connect to database server.');
         console.warn('Backend createScan failed:', backendSaveErrorMsg);
       }
 
