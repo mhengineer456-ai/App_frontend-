@@ -4,6 +4,16 @@ jest.mock('react-native', () => ({
   Platform: { OS: 'ios' },
 }));
 
+jest.mock('expo-print', () => ({
+  printAsync: jest.fn().mockResolvedValue(undefined),
+  printToFileAsync: jest.fn().mockResolvedValue({ uri: 'file:///tmp/test.pdf' }),
+}));
+
+jest.mock('expo-sharing', () => ({
+  isAvailableAsync: jest.fn().mockResolvedValue(false),
+  shareAsync: jest.fn().mockResolvedValue(undefined),
+}));
+
 jest.mock('../src/api/endpoints', () => ({
   notificationsApi: {
     createNotification: jest.fn().mockResolvedValue({ ok: true }),

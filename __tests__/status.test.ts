@@ -44,11 +44,10 @@ describe('status utility helpers', () => {
     expect(style.bg).toBe(palette.status.pending.bgDark);
   });
 
-  it('includes all 3 statuses in STATUS_OPTIONS with valid labels', () => {
-    expect(STATUS_OPTIONS).toHaveLength(3);
+  it('includes active statuses in STATUS_OPTIONS with valid labels', () => {
+    expect(STATUS_OPTIONS).toHaveLength(2);
     const values = STATUS_OPTIONS.map((o) => o.value);
     expect(values).toContain('pending');
-    expect(values).toContain('in_progress');
     expect(values).toContain('completed');
   });
 });

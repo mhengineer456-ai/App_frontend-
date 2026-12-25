@@ -15,7 +15,7 @@ export function resolveDefaultBaseUrl(): string {
   }
 
   // 2. In production standalone app, default to Render cloud server
-  if (!__DEV__) {
+  if (typeof __DEV__ !== 'undefined' && !__DEV__) {
     return PRODUCTION_URL;
   }
 

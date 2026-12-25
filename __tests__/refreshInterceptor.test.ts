@@ -1,6 +1,11 @@
-import axios from 'axios';
-import { apiClient } from '../src/api/client';
-import { useAuthStore } from '../src/store/authStore';
+jest.mock('react-native', () => ({
+  Platform: { OS: 'ios' },
+}));
+
+jest.mock('expo-constants', () => ({
+  __esModule: true,
+  default: { expoConfig: {} },
+}));
 
 jest.mock('expo-secure-store', () => ({
   setItemAsync: jest.fn().mockResolvedValue(undefined),
@@ -9,13 +14,22 @@ jest.mock('expo-secure-store', () => ({
 }));
 
 jest.mock('../src/utils/notifications', () => ({
-  syncOneSignalUser: jest.fn(),
+  syncOneSignalUser: jest.fn().mockResolvedValue(undefined),
   initOneSignal: jest.fn(),
 }));
+
+import axios from 'axios';
+import { apiClient } from '../src/api/client';
+import { setMemoryTokens, getCachedAccessToken, onAuthFailure } from '../src/api/tokenStorage';
+import { useAuthStore } from '../src/store/authStore';
 
 describe('Axios Authentication & Auto-refresh Interceptor', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    setMemoryTokens('old_access_token', 'valid_refresh_token');
+    onAuthFailure(() => {
+      useAuthStore.getState().logout();
+    });
     useAuthStore.setState({
       accessToken: 'old_access_token',
       refreshToken: 'valid_refresh_token',
@@ -78,7 +92,7 @@ describe('Axios Authentication & Auto-refresh Interceptor', () => {
       expect.any(Object)
     );
 
-    expect(useAuthStore.getState().accessToken).toBe('new_access_token_123');
+    expect(getCachedAccessToken()).toBe('new_access_token_123');
 
     mockPost.mockRestore();
   });
@@ -92,7 +106,7 @@ describe('Axios Authentication & Auto-refresh Interceptor', () => {
     const responseErrorHandler = apiClient.interceptors.response.handlers[0].rejected;
 
     const fake401 = {
-      config: { url: '/scans/my', headers: {} },
+      config: { url: '/scans/my', headers: { Authorization: 'Bearer old_access_token' } },
       response: { status: 401 },
     };
 
