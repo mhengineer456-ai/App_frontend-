@@ -90,7 +90,7 @@ export const AdminScansScreen: React.FC = () => {
   } = useQuery({
     queryKey: ['tracking-summary'],
     queryFn: scansApi.getTrackingSummary,
-    refetchInterval: 8000,
+    refetchInterval: 45000,
   });
 
   // Query raw scans

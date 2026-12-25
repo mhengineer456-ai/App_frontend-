@@ -157,7 +157,7 @@ export const AlertsScreen: React.FC = () => {
   const { data, isLoading, isError, error, refetch, isRefetching } = useQuery({
     queryKey: ['notifications'],
     queryFn: () => notificationsApi.getNotifications(50),
-    refetchInterval: 8000, // Real-time polling
+    refetchInterval: 60000, // Fallback polling (Socket.IO handles real-time updates)
   });
 
   // Real-time synchronization: instant alert card arrival for new POs & scan movements

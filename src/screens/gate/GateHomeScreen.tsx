@@ -85,7 +85,7 @@ export const GateHomeScreen: React.FC = () => {
   } = useQuery({
     queryKey: ['tracking-summary'],
     queryFn: () => scansApi.getTrackingSummary(),
-    refetchInterval: 10000,
+    refetchInterval: 60000,
   });
 
   const lotSupervisorMap = useMemo(() => {

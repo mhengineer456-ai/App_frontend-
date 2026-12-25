@@ -93,7 +93,7 @@ export const PoOrdersScreen: React.FC = () => {
   } = useQuery({
     queryKey: ['trackingSummary'],
     queryFn: () => scansApi.getTrackingSummary(),
-    refetchInterval: 12000,
+    refetchInterval: 60000,
   });
 
   // Normalize all incoming orders into UnifiedOrder list

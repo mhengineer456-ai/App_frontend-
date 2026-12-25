@@ -16,6 +16,7 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/types';
 import { RealtimeScanNotification } from '../api/types';
 import { socketService } from '../services/socketService';
+import { queryClient } from '../api/queryClient';
 import { notificationsApi } from '../api/endpoints';
 import {
   startRepeatingAlertSound,
@@ -117,6 +118,10 @@ export const RealtimeAlertModal: React.FC = () => {
 
     // 1. Listen for new incoming alert notifications
     const unsubscribeNotif = socketService.onNotification((notif) => {
+      // Keep alerts & tracking summary fresh in real time
+      queryClient.invalidateQueries({ queryKey: ['notifications'] });
+      queryClient.invalidateQueries({ queryKey: ['tracking-summary'] });
+      queryClient.invalidateQueries({ queryKey: ['scanner-details'] });
       // Admin does NOT receive emergency alarms (only last-stage receipt & query box messages)
       if (user?.role === 'admin') {
         return;
@@ -174,6 +179,7 @@ export const RealtimeAlertModal: React.FC = () => {
     // 2. Listen for remote stop signal (when another device or action stops alarm)
     const unsubscribeStop = socketService.onAlarmStopped((data) => {
       console.log('[AlarmScreen] 🛑 Remote alarm stop event received:', data);
+      queryClient.invalidateQueries({ queryKey: ['notifications'] });
       stopRepeatingAlertSound();
       if (timerRef.current) {
         clearInterval(timerRef.current);

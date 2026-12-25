@@ -86,13 +86,13 @@ export const StoreHomeScreen: React.FC = () => {
   } = useQuery({
     queryKey: ['tracking-summary'],
     queryFn: () => scansApi.getTrackingSummary(),
-    refetchInterval: 10000,
+    refetchInterval: 60000,
   });
 
   const { data: scannerDetailsData, refetch: refetchScannerDetails } = useQuery({
     queryKey: ['scanner-details'],
     queryFn: () => scansApi.getScannerDetails({ limit: 80 }),
-    refetchInterval: 10000,
+    refetchInterval: 60000,
   });
 
   const lotSupervisorMap = useMemo(() => {
