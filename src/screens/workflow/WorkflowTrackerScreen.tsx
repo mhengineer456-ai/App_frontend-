@@ -69,6 +69,7 @@ export const WorkflowTrackerScreen: React.FC = () => {
   const [searchInput, setSearchInput] = useState(initialQuery);
   const [activeQuery, setActiveQuery] = useState(initialQuery);
   const [showSearchBar, setShowSearchBar] = useState(!isFromAlarm);
+  const [showItemDetails, setShowItemDetails] = useState(false);
   const [suggestions, setSuggestions] = useState<Array<{ code: string; vendor: string; type: string }>>([]);
   const [isSearchingIndex, setIsSearchingIndex] = useState(false);
 
@@ -199,6 +200,7 @@ export const WorkflowTrackerScreen: React.FC = () => {
   }, [route.params?.poOrRgp, route.params?.fromAlarm]);
 
   useEffect(() => {
+    setShowItemDetails(false);
     setLiveGateAckStatus(null);
     setLiveGateAckByName(null);
     setLiveGateAckAt(null);
@@ -768,16 +770,16 @@ export const WorkflowTrackerScreen: React.FC = () => {
 
               <View style={[styles.divider, { backgroundColor: colors.border }]} />
 
-              <View style={styles.metaGrid}>
-                <View style={[styles.metaCol, { paddingRight: 8 }]}>
-                  <Text style={[styles.metaColLabel, { color: colors.textSecondary }]}>MATERIAL SUMMARY</Text>
+              <View style={[styles.metaGrid, { gap: 10 }]}>
+                <View style={[styles.metaTile, { backgroundColor: isDark ? '#0F172A' : '#F8FAFC', borderColor: colors.border }]}>
+                  <Text style={[styles.metaColLabel, { color: colors.textSecondary }]}>MATERIAL</Text>
                   <Text style={[styles.metaColValue, { color: colors.text }]} numberOfLines={2}>
                     {lookupInfo?.materialName || matchedGateRecord?.materialName || 'Material Lot'}
                   </Text>
                 </View>
-                <View style={styles.metaCol}>
+                <View style={[styles.metaTile, { backgroundColor: isDark ? '#0F172A' : '#EFF6FF', borderColor: isDark ? '#1E3A8A' : '#DBEAFE' }]}>
                   <Text style={[styles.metaColLabel, { color: colors.textSecondary }]}>TOTAL QUANTITY</Text>
-                  <Text style={[styles.metaColValue, { color: colors.primary, fontFamily: typography.fontFamily.bold }]}>
+                  <Text style={[styles.metaColValue, { color: colors.primary, fontFamily: typography.fontFamily.bold, fontSize: 15 }]}>
                     {lookupInfo?.expectedQuantity
                       ? `${lookupInfo.expectedQuantity} ${lookupInfo.expectedUnit || 'PCS'}`
                       : matchedGateRecord?.quantity || '—'}
@@ -785,24 +787,24 @@ export const WorkflowTrackerScreen: React.FC = () => {
                 </View>
               </View>
 
-              <View style={[styles.metaGrid, { marginTop: 12 }]}>
-                <View style={[styles.metaCol, { paddingRight: 8 }]}>
-                  <Text style={[styles.metaColLabel, { color: colors.textSecondary }]}>ASSIGNED SUPERVISOR</Text>
-                  <Text style={[styles.metaColValue, { color: colors.text }]}>
+              <View style={[styles.metaGrid, { marginTop: 10, gap: 10 }]}>
+                <View style={[styles.metaTile, { backgroundColor: isDark ? '#0F172A' : '#F8FAFC', borderColor: colors.border }]}>
+                  <Text style={[styles.metaColLabel, { color: colors.textSecondary }]}>SUPERVISOR</Text>
+                  <Text style={[styles.metaColValue, { color: colors.text }]} numberOfLines={1}>
                     {lookupInfo?.supervisor || matchedGateRecord?.assignedSupervisorName || 'Not Assigned'}
                   </Text>
                 </View>
-                <View style={styles.metaCol}>
+                <View style={[styles.metaTile, { backgroundColor: isDark ? '#0F172A' : '#F8FAFC', borderColor: colors.border }]}>
                   <Text style={[styles.metaColLabel, { color: colors.textSecondary }]}>ORDER DATE</Text>
-                  <Text style={[styles.metaColValue, { color: colors.text }]}>
+                  <Text style={[styles.metaColValue, { color: colors.text }]} numberOfLines={1}>
                     {lookupInfo?.date ? formatDateSafe(lookupInfo.date, 'dd MMM yyyy') : '—'}
                   </Text>
                 </View>
               </View>
 
               {(lookupInfo?.department || lookupInfo?.designName || lookupInfo?.vehicleNo || lookupInfo?.requestedBy) ? (
-                <View style={[styles.metaGrid, { marginTop: 12 }]}>
-                  <View style={[styles.metaCol, { paddingRight: 8 }]}>
+                <View style={[styles.metaGrid, { marginTop: 10, gap: 10 }]}>
+                  <View style={[styles.metaTile, { backgroundColor: isDark ? '#0F172A' : '#F8FAFC', borderColor: colors.border }]}>
                     <Text style={[styles.metaColLabel, { color: colors.textSecondary }]}>
                       {lookupInfo?.department ? 'DEPARTMENT' : 'DESIGN / CATEGORY'}
                     </Text>
@@ -810,7 +812,7 @@ export const WorkflowTrackerScreen: React.FC = () => {
                       {lookupInfo?.department || lookupInfo?.designName || '—'}
                     </Text>
                   </View>
-                  <View style={styles.metaCol}>
+                  <View style={[styles.metaTile, { backgroundColor: isDark ? '#0F172A' : '#F8FAFC', borderColor: colors.border }]}>
                     <Text style={[styles.metaColLabel, { color: colors.textSecondary }]}>
                       {lookupInfo?.vehicleNo ? 'VEHICLE NO' : 'REQUESTED BY'}
                     </Text>
@@ -822,45 +824,95 @@ export const WorkflowTrackerScreen: React.FC = () => {
               ) : null}
 
               {orderItems.length > 0 ? (
-                <View style={[styles.poItemsBox, { backgroundColor: isDark ? '#0F172A' : '#F8FAFC', borderColor: colors.border }]}>
-                  <Text style={[styles.poItemsHeader, { color: colors.textSecondary }]}>
-                    ORDER ITEMS ({orderItems.length})
-                  </Text>
-                  {orderItems.slice(0, 8).map((item, idx) => {
-                    const itemName = item?.materialName || item?.itemName || item?.name || item?.description || `Item ${idx + 1}`;
-                    const itemQty = item?.quantity ?? item?.qty ?? item?.expectedQuantity;
-                    const itemUnit = item?.unit || item?.uom || lookupInfo?.expectedUnit || 'PCS';
-                    return (
-                      <View
-                        key={`po-item-${idx}`}
-                        style={[
-                          styles.poItemRow,
-                          idx > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
-                        ]}
-                      >
-                        <Text style={[styles.poItemName, { color: colors.text }]} numberOfLines={2}>
-                          {idx + 1}. {itemName}
-                        </Text>
-                        {itemQty !== undefined && itemQty !== null ? (
-                          <Text style={[styles.poItemQty, { color: colors.primary }]}>
-                            {itemQty} {itemUnit}
-                          </Text>
-                        ) : null}
-                      </View>
-                    );
-                  })}
-                  {orderItems.length > 8 ? (
-                    <Text style={[styles.poItemsMore, { color: colors.textSecondary }]}>
-                      +{orderItems.length - 8} more item(s)
-                    </Text>
-                  ) : null}
+                <View style={{ marginTop: 14 }}>
+                  <Pressable
+                    onPress={() => setShowItemDetails((prev) => !prev)}
+                    style={({ pressed }) => [
+                      styles.moreDetailsBtn,
+                      {
+                        backgroundColor: showItemDetails
+                          ? isDark ? '#1E3A8A' : '#EFF6FF'
+                          : isDark ? '#0F172A' : '#F8FAFC',
+                        borderColor: showItemDetails
+                          ? colors.primary
+                          : colors.border,
+                        opacity: pressed ? 0.8 : 1,
+                      },
+                    ]}
+                  >
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                      <Ionicons
+                        name="list-outline"
+                        size={16}
+                        color={colors.primary}
+                      />
+                      <Text style={[styles.moreDetailsTitle, { color: colors.text }]}>
+                        Item Details ({orderItems.length})
+                      </Text>
+                    </View>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                      <Text style={[styles.moreDetailsAction, { color: colors.primary }]}>
+                        {showItemDetails ? 'Hide' : 'More Details'}
+                      </Text>
+                      <Ionicons
+                        name={showItemDetails ? 'chevron-up' : 'chevron-down'}
+                        size={16}
+                        color={colors.primary}
+                      />
+                    </View>
+                  </Pressable>
+
+                  {showItemDetails && (
+                    <View style={[styles.poItemsBox, { marginTop: 8, backgroundColor: isDark ? '#0F172A' : '#F8FAFC', borderColor: colors.border }]}>
+                      {orderItems.map((item, idx) => {
+                        const itemName = item?.materialName || item?.itemName || item?.name || item?.description || `Item ${idx + 1}`;
+                        const itemQty = item?.quantity ?? item?.qty ?? item?.expectedQuantity;
+                        const itemUnit = item?.unit || item?.uom || lookupInfo?.expectedUnit || 'PCS';
+                        const isZero = Number(itemQty) === 0;
+                        return (
+                          <View
+                            key={`po-item-${idx}`}
+                            style={[
+                              styles.poItemRow,
+                              idx > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+                            ]}
+                          >
+                            <Text style={[styles.poItemName, { color: isZero ? colors.textSecondary : colors.text }]} numberOfLines={2}>
+                              {idx + 1}. {itemName}
+                            </Text>
+                            {itemQty !== undefined && itemQty !== null ? (
+                              <View
+                                style={[
+                                  styles.poItemQtyPill,
+                                  {
+                                    backgroundColor: isZero
+                                      ? isDark ? '#1E293B' : '#E2E8F0'
+                                      : isDark ? '#1E3A8A' : '#DBEAFE',
+                                  },
+                                ]}
+                              >
+                                <Text
+                                  style={[
+                                    styles.poItemQty,
+                                    { color: isZero ? colors.textSecondary : colors.primary },
+                                  ]}
+                                >
+                                  {itemQty} {itemUnit}
+                                </Text>
+                              </View>
+                            ) : null}
+                          </View>
+                        );
+                      })}
+                    </View>
+                  )}
                 </View>
               ) : null}
 
               {latestNote ? (
                 <View style={[styles.poNoteBox, { backgroundColor: isDark ? '#1E293B' : '#FFFBEB', borderColor: isDark ? '#334155' : '#FDE68A' }]}>
                   <Ionicons name="chatbubble-ellipses-outline" size={14} color={isDark ? '#FBBF24' : '#B45309'} style={{ marginTop: 1 }} />
-                  <Text style={[styles.poNoteText, { color: isDark ? '#E2E8F0' : '#92400E' }]} numberOfLines={3}>
+                  <Text style={[styles.poNoteText, { color: isDark ? '#E2E8F0' : '#92400E' }]} numberOfLines={2}>
                     {latestNote}
                   </Text>
                 </View>
@@ -1790,6 +1842,35 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: '800',
     letterSpacing: 0.5,
+  },
+  metaTile: {
+    flex: 1,
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  moreDetailsBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+  },
+  moreDetailsTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  moreDetailsAction: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  poItemQtyPill: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
   },
   poItemsBox: {
     marginTop: 14,
