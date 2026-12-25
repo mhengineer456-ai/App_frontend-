@@ -17,7 +17,7 @@ import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../../navigation/types';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { materialsApi, notificationsApi, scansApi } from '../../api/endpoints';
+import { materialsApi, notificationsApi, posApi, rgpsApi, scansApi } from '../../api/endpoints';
 import { useAppTheme } from '../../theme';
 import { useAuthStore } from '../../store/authStore';
 import { useTrackingStore } from '../../store/trackingStore';
@@ -69,6 +69,8 @@ export const WorkflowTrackerScreen: React.FC = () => {
   const [searchInput, setSearchInput] = useState(initialQuery);
   const [activeQuery, setActiveQuery] = useState(initialQuery);
   const [showSearchBar, setShowSearchBar] = useState(!isFromAlarm);
+  const [suggestions, setSuggestions] = useState<Array<{ code: string; vendor: string; type: string }>>([]);
+  const [isSearchingIndex, setIsSearchingIndex] = useState(false);
 
   // Complaint / Query Modal State
   const [complaintModalVisible, setComplaintModalVisible] = useState(false);
@@ -89,7 +91,55 @@ export const WorkflowTrackerScreen: React.FC = () => {
     queryKey: ['tracker-lookup', activeQuery],
     queryFn: () => materialsApi.lookup(activeQuery),
     enabled: Boolean(activeQuery),
+    staleTime: 15000,
+    initialData: () => queryClient.getQueryData(['material-lookup', activeQuery]) as any,
   });
+
+  // Fast indexed autocomplete via binarySearchService (/pos/search & /rgps/search)
+  useEffect(() => {
+    if (!showSearchBar) {
+      setSuggestions([]);
+      return;
+    }
+    const q = searchInput.trim();
+    if (q.length < 2 || q.toUpperCase() === activeQuery.toUpperCase()) {
+      setSuggestions([]);
+      return;
+    }
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      try {
+        setIsSearchingIndex(true);
+        const [poRes, rgpRes] = await Promise.all([
+          posApi.search(q).catch(() => ({ matches: [] })),
+          rgpsApi.search(q).catch(() => ({ matches: [] })),
+        ]);
+        if (cancelled) return;
+        const merged: Array<{ code: string; vendor: string; type: string }> = [];
+        for (const p of (poRes?.matches || []).slice(0, 5)) {
+          merged.push({
+            code: p.poNumber,
+            vendor: p.vendor || 'Supplier',
+            type: p.poNumber.startsWith('ZIP') ? 'ZIP' : p.poNumber.startsWith('DORI') ? 'DORI' : 'PO',
+          });
+        }
+        for (const r of (rgpRes?.matches || []).slice(0, 5)) {
+          merged.push({
+            code: r.rgpNumber,
+            vendor: r.vendor || 'Vendor',
+            type: 'RGP',
+          });
+        }
+        setSuggestions(merged.slice(0, 6));
+      } finally {
+        if (!cancelled) setIsSearchingIndex(false);
+      }
+    }, 180);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [searchInput, activeQuery, showSearchBar]);
 
   // Real-time synchronization with Socket.IO for instant tick updates
   useEffect(() => {
@@ -520,6 +570,47 @@ export const WorkflowTrackerScreen: React.FC = () => {
               style={{ marginLeft: 8 }}
             />
           </View>
+
+          {/* Fast Indexed Autocomplete Suggestions */}
+          {(isSearchingIndex || suggestions.length > 0) && (
+            <View style={{ marginTop: 10, borderWidth: 1, borderColor: colors.border, borderRadius: 12, overflow: 'hidden', backgroundColor: isDark ? '#0F172A' : '#F8FAFC' }}>
+              {isSearchingIndex && suggestions.length === 0 ? (
+                <Text style={{ padding: 10, fontSize: 12, color: colors.textSecondary }}>
+                  Searching index...
+                </Text>
+              ) : (
+                suggestions.map((item, idx) => (
+                  <Pressable
+                    key={`${item.type}-${item.code}-${idx}`}
+                    onPress={() => {
+                      setSearchInput(item.code);
+                      setActiveQuery(item.code);
+                      setSuggestions([]);
+                    }}
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      paddingHorizontal: 12,
+                      paddingVertical: 10,
+                      borderTopWidth: idx > 0 ? StyleSheet.hairlineWidth : 0,
+                      borderTopColor: colors.border,
+                    }}
+                  >
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
+                      <View style={{ backgroundColor: isDark ? '#1E3A8A' : '#DBEAFE', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6 }}>
+                        <Text style={{ fontSize: 10, fontWeight: '800', color: colors.primary }}>{item.type}</Text>
+                      </View>
+                      <Text style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>{item.code}</Text>
+                    </View>
+                    <Text style={{ fontSize: 11, color: colors.textSecondary, maxWidth: '45%' }} numberOfLines={1}>
+                      {item.vendor}
+                    </Text>
+                  </Pressable>
+                ))
+              )}
+            </View>
+          )}
 
           {/* Quick PO Chips */}
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipsScroll}>
