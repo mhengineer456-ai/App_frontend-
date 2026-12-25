@@ -129,11 +129,25 @@ apiClient.interceptors.response.use(
     }
 
     const is401 = error.response.status === 401;
-    const isRefreshEndpoint = originalRequest.url?.includes('/auth/refresh');
-    const isLoginEndpoint = originalRequest.url?.includes('/auth/login');
-    const isRegisterEndpoint = originalRequest.url?.includes('/auth/register');
+    const url = originalRequest.url || '';
+    const isRefreshEndpoint = url.includes('/auth/refresh');
+    const isLoginEndpoint = url.includes('/auth/login');
+    const isRegisterEndpoint = url.includes('/auth/register');
+    const isLogoutOrBgEndpoint =
+      url.includes('/auth/logout') ||
+      url.includes('/notifications/fcm-token/unregister') ||
+      url.includes('/notifications/location-status');
+    const hadAuthHeader = Boolean(originalRequest.headers?.Authorization);
 
-    if (is401 && !originalRequest._retry && !isRefreshEndpoint && !isLoginEndpoint && !isRegisterEndpoint) {
+    if (
+      is401 &&
+      hadAuthHeader &&
+      !originalRequest._retry &&
+      !isRefreshEndpoint &&
+      !isLoginEndpoint &&
+      !isRegisterEndpoint &&
+      !isLogoutOrBgEndpoint
+    ) {
       if (isRefreshing) {
         return new Promise<unknown>((resolve, reject) => {
           failedQueue.push({

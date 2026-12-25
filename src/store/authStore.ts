@@ -83,7 +83,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   logout: async () => {
-    const prevRefreshToken = get().refreshToken;
+    const state = get();
+    if (!state.isAuthenticated && !state.user && !state.accessToken && !state.refreshToken) {
+      return;
+    }
+    const prevRefreshToken = state.refreshToken;
 
     // 1. Immediately switch UI to logged-out state and stop socket/audio
     set({
