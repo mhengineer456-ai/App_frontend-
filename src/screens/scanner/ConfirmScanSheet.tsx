@@ -174,8 +174,14 @@ export const ConfirmScanSheet: React.FC = () => {
     let isMounted = true;
     async function doLookup() {
       try {
-        setLoadingLookup(true);
-        let res = await materialsApi.lookup(cleanLotNumber).catch(() => null);
+        const prefetched =
+          (route.params as any)?.prefetchedLookup ||
+          queryClient.getQueryData<MaterialLookupResponse>(['material-lookup', cleanLotNumber]) ||
+          null;
+        if (!prefetched) {
+          setLoadingLookup(true);
+        }
+        let res = prefetched || (await materialsApi.lookup(cleanLotNumber).catch(() => null));
 
         // Fallback: If materials/lookup didn't find the PO or returned empty fields, query /pos/:poNumber (which directly reads purchase_orders on live Render)
         if (!res || !res.exists || (!res.vendor && !res.designName && (!res.items || res.items.length === 0))) {

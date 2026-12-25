@@ -286,13 +286,26 @@ export const ScannerScreen: React.FC = () => {
     if (isVerifyingScan || hasScanned) return;
     setIsVerifyingScan(true);
 
+    // Immediate tactile feedback so Gate officer knows barcode was captured
     try {
-      // 1. Fetch live database status
-      let lookupResult = null;
-      try {
-        lookupResult = await materialsApi.lookup(cleanCode);
-      } catch (e) {
-        // Fallback gracefully
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    } catch {}
+
+    try {
+      // 1. Use cached lookup if available (<1ms), otherwise fetch with 6s fast cap
+      let lookupResult: any = queryClient.getQueryData(['material-lookup', cleanCode]) || null;
+      if (!lookupResult) {
+        try {
+          lookupResult = await Promise.race([
+            materialsApi.lookup(cleanCode),
+            new Promise<null>((resolve) => setTimeout(() => resolve(null), 6000)),
+          ]);
+          if (lookupResult) {
+            queryClient.setQueryData(['material-lookup', cleanCode], lookupResult);
+          }
+        } catch {
+          // Fallback gracefully
+        }
       }
 
       // Check Rule 1: FULL MATERIAL ALREADY RECEIVED / CLOSED
@@ -400,7 +413,10 @@ export const ScannerScreen: React.FC = () => {
 
       setHasScanned(true);
       setManualModalVisible(false);
-      navigation.navigate('ConfirmScan', { lotNumber: cleanCode });
+      navigation.navigate('ConfirmScan', {
+        lotNumber: cleanCode,
+        prefetchedLookup: lookupResult || undefined,
+      });
     } finally {
       setIsVerifyingScan(false);
     }
@@ -880,13 +896,9 @@ export const ScannerScreen: React.FC = () => {
             'code39',
             'ean13',
             'ean8',
-            'upc_a',
-            'upc_e',
-            'datamatrix',
-            'pdf417',
           ],
         }}
-        onBarcodeScanned={hasScanned ? undefined : handleBarcodeScanned}
+        onBarcodeScanned={hasScanned || isVerifyingScan ? undefined : handleBarcodeScanned}
       />
 
       {/* Dimmed Overlay Frame */}

@@ -61,7 +61,7 @@ export type RootStackParamList = {
   UserRoot: NavigatorScreenParams<UserTabsParamList>;
   AdminRoot: NavigatorScreenParams<AdminTabsParamList>;
   Scanner: undefined;
-  ConfirmScan: { lotNumber: string };
+  ConfirmScan: { lotNumber: string; prefetchedLookup?: any };
   LotDetail: { lotNumber: string };
   WorkflowTracker?: { poOrRgp?: string };
   NotificationSettings: undefined;
