@@ -297,19 +297,123 @@ export const DashboardScreen: React.FC = () => {
   // Use dateFilteredSummary when filtering by date on older backend, else live data, else offline fallback
   const activeData = dateFilteredSummary || data || fallbackSummary;
   const { totals, perDay, topScanners, recent } = activeData;
+  const stageTotals = (activeData as any).stageTotals || data?.stageTotals || {
+    gateScanned: 0,
+    storeScanned: 0,
+    supervisorScanned: 0,
+  };
+  const todayVsYesterday = data?.todayVsYesterday || {
+    todayTotal: 0,
+    yesterdayTotal: 0,
+    todayGate: 0,
+    todayStore: 0,
+    todaySupervisor: 0,
+    yesterdayGate: 0,
+    yesterdayStore: 0,
+    yesterdaySupervisor: 0,
+  };
 
-  // Prepare Bar chart data
+  // Prepare 3D Daily Scans Bar chart data
   const barData = (perDay || []).map((d) => ({
     value: d.count,
     label: formatShortDate(d.day),
-    frontColor: palette.primary,
+    frontColor: '#2563EB',
+    topColor: '#60A5FA',
+    sideColor: '#1D4ED8',
     topLabelComponent: () =>
       d.count > 0 ? (
-        <Text style={[styles.barTopLabel, { color: colors.textSecondary }]}>
+        <Text style={[styles.barTopLabel, { color: colors.text }]}>
           {d.count}
         </Text>
       ) : null,
   }));
+
+  // Prepare 3D Today vs Yesterday comparison bar chart data
+  const compare3dData = [
+    {
+      value: todayVsYesterday.todayTotal,
+      label: 'Total',
+      spacing: 6,
+      frontColor: '#2563EB',
+      topColor: '#60A5FA',
+      sideColor: '#1D4ED8',
+      topLabelComponent: () => (
+        <Text style={[styles.barTopLabel, { color: '#2563EB' }]}>{todayVsYesterday.todayTotal}</Text>
+      ),
+    },
+    {
+      value: todayVsYesterday.yesterdayTotal,
+      spacing: 22,
+      frontColor: '#94A3B8',
+      topColor: '#CBD5E1',
+      sideColor: '#64748B',
+      topLabelComponent: () => (
+        <Text style={[styles.barTopLabel, { color: colors.textSecondary }]}>{todayVsYesterday.yesterdayTotal}</Text>
+      ),
+    },
+    {
+      value: todayVsYesterday.todayGate,
+      label: 'Gate',
+      spacing: 6,
+      frontColor: '#10B981',
+      topColor: '#6EE7B7',
+      sideColor: '#059669',
+      topLabelComponent: () => (
+        <Text style={[styles.barTopLabel, { color: '#059669' }]}>{todayVsYesterday.todayGate}</Text>
+      ),
+    },
+    {
+      value: todayVsYesterday.yesterdayGate,
+      spacing: 22,
+      frontColor: '#94A3B8',
+      topColor: '#CBD5E1',
+      sideColor: '#64748B',
+      topLabelComponent: () => (
+        <Text style={[styles.barTopLabel, { color: colors.textSecondary }]}>{todayVsYesterday.yesterdayGate}</Text>
+      ),
+    },
+    {
+      value: todayVsYesterday.todayStore,
+      label: 'Store',
+      spacing: 6,
+      frontColor: '#0EA5E9',
+      topColor: '#7DD3FC',
+      sideColor: '#0284C7',
+      topLabelComponent: () => (
+        <Text style={[styles.barTopLabel, { color: '#0284C7' }]}>{todayVsYesterday.todayStore}</Text>
+      ),
+    },
+    {
+      value: todayVsYesterday.yesterdayStore,
+      spacing: 22,
+      frontColor: '#94A3B8',
+      topColor: '#CBD5E1',
+      sideColor: '#64748B',
+      topLabelComponent: () => (
+        <Text style={[styles.barTopLabel, { color: colors.textSecondary }]}>{todayVsYesterday.yesterdayStore}</Text>
+      ),
+    },
+    {
+      value: todayVsYesterday.todaySupervisor,
+      label: 'Sup.',
+      spacing: 6,
+      frontColor: '#7C3AED',
+      topColor: '#C4B5FD',
+      sideColor: '#6D28D9',
+      topLabelComponent: () => (
+        <Text style={[styles.barTopLabel, { color: '#7C3AED' }]}>{todayVsYesterday.todaySupervisor}</Text>
+      ),
+    },
+    {
+      value: todayVsYesterday.yesterdaySupervisor,
+      frontColor: '#94A3B8',
+      topColor: '#CBD5E1',
+      sideColor: '#64748B',
+      topLabelComponent: () => (
+        <Text style={[styles.barTopLabel, { color: colors.textSecondary }]}>{todayVsYesterday.yesterdaySupervisor}</Text>
+      ),
+    },
+  ];
 
   // Prepare Pie / Donut chart data
   const pieData = [
@@ -565,6 +669,45 @@ export const DashboardScreen: React.FC = () => {
         />
       </View>
 
+      {/* Stage-Wise Scans Row: Gate | Store | Supervisor */}
+      <View style={styles.stageRow}>
+        <View style={[styles.stageCard, { backgroundColor: isDark ? '#0F172A' : '#ECFDF5', borderColor: isDark ? '#065F46' : '#A7F3D0' }]}>
+          <View style={[styles.stageIconCircle, { backgroundColor: '#10B981' }]}>
+            <Ionicons name="shield-checkmark-outline" size={15} color="#FFFFFF" />
+          </View>
+          <Text style={[styles.stageValue, { color: isDark ? '#34D399' : '#065F46' }]}>
+            {stageTotals.gateScanned}
+          </Text>
+          <Text style={[styles.stageLabel, { color: isDark ? '#A7F3D0' : '#047857' }]}>
+            Gate Scanned
+          </Text>
+        </View>
+
+        <View style={[styles.stageCard, { backgroundColor: isDark ? '#0F172A' : '#EFF6FF', borderColor: isDark ? '#1E40AF' : '#BFDBFE' }]}>
+          <View style={[styles.stageIconCircle, { backgroundColor: '#2563EB' }]}>
+            <Ionicons name="cube-outline" size={15} color="#FFFFFF" />
+          </View>
+          <Text style={[styles.stageValue, { color: isDark ? '#60A5FA' : '#1E40AF' }]}>
+            {stageTotals.storeScanned}
+          </Text>
+          <Text style={[styles.stageLabel, { color: isDark ? '#BFDBFE' : '#1D4ED8' }]}>
+            Store Scanned
+          </Text>
+        </View>
+
+        <View style={[styles.stageCard, { backgroundColor: isDark ? '#0F172A' : '#F5F3FF', borderColor: isDark ? '#5B21B6' : '#DDD6FE' }]}>
+          <View style={[styles.stageIconCircle, { backgroundColor: '#7C3AED' }]}>
+            <Ionicons name="person-outline" size={15} color="#FFFFFF" />
+          </View>
+          <Text style={[styles.stageValue, { color: isDark ? '#C4B5FD' : '#5B21B6' }]}>
+            {stageTotals.supervisorScanned}
+          </Text>
+          <Text style={[styles.stageLabel, { color: isDark ? '#DDD6FE' : '#6D28D9' }]}>
+            Supervisor
+          </Text>
+        </View>
+      </View>
+
       {/* Google Sheet vs MySQL Gate Sync Report Card */}
       <Pressable
         onPress={() => setSheetCompareVisible(true)}
@@ -598,41 +741,62 @@ export const DashboardScreen: React.FC = () => {
         onClose={() => setSheetCompareVisible(false)}
       />
 
-      {/* Last 7 Days Activity Bar Chart */}
+      {/* Today vs Yesterday 3D Comparison Chart */}
       <Card style={styles.chartCard}>
-        <Text
-          style={[
-            styles.chartTitle,
-            {
-              color: colors.text,
-              fontSize: typography.fontSize.base,
-              fontFamily: typography.fontFamily.semiBold,
-            },
-          ]}
-        >
-          Daily Scans (Last 7 Days)
-        </Text>
-        <View style={styles.barChartContainer}>
+        <View style={styles.chartHeaderRow}>
+          <View>
+            <Text
+              style={[
+                styles.chartTitle,
+                {
+                  color: colors.text,
+                  fontSize: typography.fontSize.base,
+                  fontFamily: typography.fontFamily.semiBold,
+                  marginBottom: 2,
+                },
+              ]}
+            >
+              Today vs Yesterday (3D)
+            </Text>
+            <Text style={{ fontSize: 11, color: colors.textSecondary }}>
+              Colored = Today • Grey = Yesterday
+            </Text>
+          </View>
+          <View style={styles.compareBadgesRow}>
+            <View style={[styles.compareBadge, { backgroundColor: '#EFF6FF' }]}>
+              <Text style={[styles.compareBadgeText, { color: '#1D4ED8' }]}>
+                Today: {todayVsYesterday.todayTotal}
+              </Text>
+            </View>
+            <View style={[styles.compareBadge, { backgroundColor: '#F1F5F9' }]}>
+              <Text style={[styles.compareBadgeText, { color: '#475569' }]}>
+                Yest: {todayVsYesterday.yesterdayTotal}
+              </Text>
+            </View>
+          </View>
+        </View>
+        <View style={[styles.barChartContainer, { marginTop: 12 }]}>
           <BarChart
-            data={barData.length > 0 ? barData : [{ value: 0, label: 'Today' }]}
-            barWidth={24}
-            spacing={18}
-            roundedTop
-            roundedBottom={false}
+            isThreeD
+            side="right"
+            data={compare3dData}
+            barWidth={16}
+            sideWidth={10}
             hideRules
             xAxisThickness={1}
             yAxisThickness={0}
             xAxisColor={colors.border}
             yAxisTextStyle={{ color: colors.textSecondary, fontSize: 10 }}
-            xAxisLabelTextStyle={{ color: colors.textSecondary, fontSize: 11 }}
+            xAxisLabelTextStyle={{ color: colors.text, fontSize: 11, fontWeight: '600' }}
             noOfSections={4}
-            width={width - 90}
-            height={160}
+            width={width - 96}
+            height={155}
+            initialSpacing={14}
           />
         </View>
       </Card>
 
-      {/* Status Distribution Donut Chart */}
+      {/* Last 7 Days Activity 3D Bar Chart */}
       <Card style={styles.chartCard}>
         <Text
           style={[
@@ -644,17 +808,52 @@ export const DashboardScreen: React.FC = () => {
             },
           ]}
         >
-          Status Distribution
+          Daily Scans — Last 7 Days (3D)
+        </Text>
+        <View style={styles.barChartContainer}>
+          <BarChart
+            isThreeD
+            side="right"
+            data={barData.length > 0 ? barData : [{ value: 0, label: 'Today' }]}
+            barWidth={20}
+            sideWidth={10}
+            spacing={16}
+            hideRules
+            xAxisThickness={1}
+            yAxisThickness={0}
+            xAxisColor={colors.border}
+            yAxisTextStyle={{ color: colors.textSecondary, fontSize: 10 }}
+            xAxisLabelTextStyle={{ color: colors.textSecondary, fontSize: 10 }}
+            noOfSections={4}
+            width={width - 96}
+            height={165}
+            initialSpacing={10}
+          />
+        </View>
+      </Card>
+
+      {/* Status Distribution 3D Chart */}
+      <Card style={styles.chartCard}>
+        <Text
+          style={[
+            styles.chartTitle,
+            {
+              color: colors.text,
+              fontSize: typography.fontSize.base,
+              fontFamily: typography.fontFamily.semiBold,
+            },
+          ]}
+        >
+          Status Distribution (3D)
         </Text>
         {(totals?.total || 0) > 0 ? (
           <View style={styles.donutRow}>
             <View style={styles.donutWrapper}>
               <PieChart
-                donut
+                isThreeD
+                tiltAngle="45deg"
                 data={pieData.length > 0 ? pieData : [{ value: 1, color: colors.border }]}
-                radius={64}
-                innerRadius={44}
-                innerCircleColor={colors.surface}
+                radius={62}
               />
             </View>
             <View style={styles.legendContainer}>
@@ -896,6 +1095,56 @@ const styles = StyleSheet.create({
   },
   gridSpacer: {
     width: 10,
+  },
+  stageRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 12,
+  },
+  stageCard: {
+    flex: 1,
+    borderWidth: 1,
+    borderRadius: 14,
+    paddingVertical: 12,
+    paddingHorizontal: 10,
+    alignItems: 'center',
+  },
+  stageIconCircle: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 6,
+  },
+  stageValue: {
+    fontSize: 18,
+    fontWeight: '800',
+  },
+  stageLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    marginTop: 2,
+    textAlign: 'center',
+  },
+  chartHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    gap: 8,
+  },
+  compareBadgesRow: {
+    flexDirection: 'row',
+    gap: 6,
+  },
+  compareBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
+  },
+  compareBadgeText: {
+    fontSize: 11,
+    fontWeight: '700',
   },
   chartCard: {
     marginTop: 16,

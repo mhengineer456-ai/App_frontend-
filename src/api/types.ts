@@ -395,6 +395,21 @@ export interface DashboardSummaryResponse {
     inProgress: number;
     pending: number;
   };
+  stageTotals?: {
+    gateScanned: number;
+    storeScanned: number;
+    supervisorScanned: number;
+  };
+  todayVsYesterday?: {
+    todayTotal: number;
+    yesterdayTotal: number;
+    todayGate: number;
+    todayStore: number;
+    todaySupervisor: number;
+    yesterdayGate: number;
+    yesterdayStore: number;
+    yesterdaySupervisor: number;
+  };
   perDay: DashboardDayStat[];
   topScanners: TopScanner[];
   recent: RecentScan[];
