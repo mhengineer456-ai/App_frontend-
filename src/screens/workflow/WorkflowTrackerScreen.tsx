@@ -559,119 +559,6 @@ export const WorkflowTrackerScreen: React.FC = () => {
         </Card>
         )}
 
-        {/* Live Hero Status Banner (In Hindi & English) */}
-        {currentStage === 2 && (
-          <View style={[styles.statusHeroBanner, { backgroundColor: '#FEF3C7', borderColor: '#F59E0B' }]}>
-            <View style={styles.heroLeft}>
-              <View style={[styles.heroIconBadge, { backgroundColor: '#F59E0B' }]}>
-                <Ionicons name="shield-checkmark" size={24} color="#FFFFFF" />
-              </View>
-              <View style={{ flex: 1, marginLeft: 12 }}>
-                <Text style={styles.heroBadgeTag}>STAGE 2: GATE</Text>
-                <Text style={styles.heroMainTitle}>Material Gate Par Hai</Text>
-                <Text style={styles.heroSubText}>
-                  Security inward scan completed · Awaiting Store collection
-                </Text>
-              </View>
-            </View>
-          </View>
-        )}
-
-        {currentStage === 3 && (
-          <View style={[styles.statusHeroBanner, { backgroundColor: '#EFF6FF', borderColor: '#3B82F6' }]}>
-            <View style={styles.heroLeft}>
-              <View style={[styles.heroIconBadge, { backgroundColor: '#3B82F6' }]}>
-                <Ionicons name="cube" size={24} color="#FFFFFF" />
-              </View>
-              <View style={{ flex: 1, marginLeft: 12 }}>
-                <Text style={[styles.heroBadgeTag, { color: '#1D4ED8' }]}>STAGE 3: STORE</Text>
-                <Text style={[styles.heroMainTitle, { color: '#1E3A8A' }]}>
-                  Material Store Mein Hai
-                </Text>
-                <Text style={[styles.heroSubText, { color: '#1E40AF' }]}>
-                  Collected into Factory Store · Awaiting Supervisor verification
-                </Text>
-              </View>
-            </View>
-          </View>
-        )}
-
-        {currentStage >= 4 && (
-          <View
-            style={[
-              styles.statusHeroBanner,
-              {
-                backgroundColor: lookupInfo?.status === 'Half Received' ? '#FEF3C7' : '#DCFCE7',
-                borderColor: lookupInfo?.status === 'Half Received' ? '#F59E0B' : '#16A34A',
-              },
-            ]}
-          >
-            <View style={styles.heroLeft}>
-              <View
-                style={[
-                  styles.heroIconBadge,
-                  { backgroundColor: lookupInfo?.status === 'Half Received' ? '#F59E0B' : '#16A34A' },
-                ]}
-              >
-                <Ionicons
-                  name={lookupInfo?.status === 'Half Received' ? 'pie-chart' : 'checkmark-done'}
-                  size={24}
-                  color="#FFFFFF"
-                />
-              </View>
-              <View style={{ flex: 1, marginLeft: 12 }}>
-                <Text
-                  style={[
-                    styles.heroBadgeTag,
-                    { color: lookupInfo?.status === 'Half Received' ? '#B45309' : '#166534' },
-                  ]}
-                >
-                  {lookupInfo?.status === 'Half Received' ? 'STAGE 4: HALF RECEIVED' : 'STAGE 4: CLOSED'}
-                </Text>
-                <Text
-                  style={[
-                    styles.heroMainTitle,
-                    { color: lookupInfo?.status === 'Half Received' ? '#78350F' : '#14532D' },
-                  ]}
-                >
-                  {lookupInfo?.status === 'Half Received'
-                    ? 'Supervisor Verified (Half Received)'
-                    : 'Supervisor Ko Mil Gaya & Closed!'}
-                </Text>
-                <Text
-                  style={[
-                    styles.heroSubText,
-                    { color: lookupInfo?.status === 'Half Received' ? '#92400E' : '#166534' },
-                  ]}
-                >
-                  {lookupInfo?.status === 'Half Received'
-                    ? 'Partial lot verified · Scanner active for next shipment'
-                    : 'Material verified by Supervisor & Inventory updated'}
-                </Text>
-              </View>
-            </View>
-          </View>
-        )}
-
-        {currentStage === 1 && (
-          <View style={[styles.statusHeroBanner, { backgroundColor: '#E0F2FE', borderColor: '#0284C7' }]}>
-            <View style={styles.heroLeft}>
-              <View style={[styles.heroIconBadge, { backgroundColor: '#0284C7' }]}>
-                <Ionicons name="time-outline" size={24} color="#FFFFFF" />
-              </View>
-              <View style={{ flex: 1, marginLeft: 12 }}>
-                <Text style={[styles.heroBadgeTag, { color: '#0369A1' }]}>STAGE 1: PENDING</Text>
-                <Text style={[styles.heroMainTitle, { color: '#0C4A6E' }]}>
-                  Gate Par Aana Baaki Hai
-                </Text>
-                <Text style={[styles.heroSubText, { color: '#075985' }]}>
-                  PO issued · Awaiting arrival at gate
-                </Text>
-              </View>
-            </View>
-          </View>
-        )}
-
         {loadingLookup && !lookupInfo && !matchedGateRecord && (
           <Card padding={20} style={styles.summaryCard}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
@@ -891,597 +778,431 @@ export const WorkflowTrackerScreen: React.FC = () => {
           );
         })()}
 
-        {/* WORKFLOW DIAGRAM FLOWCHART: Gate → Store → Supervisor */}
-        <Text style={[styles.diagramSectionTitle, { color: colors.text }]}>
-          Movement Stages
-        </Text>
-        <Text style={[styles.diagramSectionSub, { color: colors.textSecondary }]}>
-          Pipeline: Gate Inward Scan → Store Inward & Collection → Supervisor Verification
-        </Text>
+        {/* CLEAN PO TRACKING TIMELINE */}
+        {(() => {
+          const isOrderCreated = Boolean(lookupInfo || matchedGateRecord || currentStage >= 1);
+          const isRgpDoc =
+            lookupInfo?.docType === 'RGP' ||
+            /^RGP/i.test(String(lookupInfo?.rgpNumber || activeQuery));
+          const displayDocNo = isRgpDoc
+            ? lookupInfo?.rgpNumber || matchedGateRecord?.rgpNumber || activeQuery
+            : lookupInfo?.poNumber || matchedGateRecord?.poNumber || activeQuery;
 
-        <View style={styles.workflowContainer}>
-          {/* STAGE 1: PO Generated & Vendor Inward */}
-          <View style={styles.stepRow}>
-            <View style={styles.stepIndicatorCol}>
-              <View style={[styles.stepCircle, { backgroundColor: '#10B981' }]}>
-                <Ionicons name="document-text" size={16} color="#FFFFFF" />
-              </View>
-              <View style={[styles.connectingLine, { backgroundColor: currentStage >= 2 ? '#10B981' : colors.border }]} />
-            </View>
+          const isPartialOverall =
+            lookupInfo?.isPartialReceived ||
+            lookupInfo?.status === 'Half Received' ||
+            lookupInfo?.currentStage === 'PARTIAL_RECEIVED';
 
-            <Card padding={14} style={[styles.stepCard, currentStage >= 1 && styles.stepCardActive]}>
-              <View style={styles.stepCardHeader}>
-                <Text style={[styles.stepNumber, { color: '#10B981' }]}>STAGE 1</Text>
-                <View style={[styles.badgePill, { backgroundColor: '#DCFCE7' }]}>
-                  <Text style={[styles.badgePillText, { color: '#166534' }]}>✓ PO Issued</Text>
-                </View>
-              </View>
+          const gateScanObj = lookupInfo?.gateInwardScan || lookupInfo?.gateInScan;
+          const isGateDone = currentStage >= 2 || Boolean(gateScanObj) || Boolean(matchedGateRecord?.gateScannedAt);
+          const isGatePartial =
+            isGateDone &&
+            (gateScanObj?.status === 'pending' ||
+              (isPartialOverall && !lookupInfo?.storeScan && !lookupInfo?.supervisorScan));
+          const gatePersonName =
+            gateScanObj?.scannedByName ||
+            matchedGateRecord?.gateOperatorName ||
+            null;
+          const gateScanTime =
+            gateScanObj?.createdAt ||
+            matchedGateRecord?.gateScannedAt ||
+            null;
 
-              <Text style={[styles.stepTitle, { color: colors.text }]}>
-                PO Issued
+          const storeScanObj = lookupInfo?.storeScan;
+          const isStoreDone = currentStage >= 3 || Boolean(storeScanObj);
+          const isStorePartial = isStoreDone && storeScanObj?.status === 'pending';
+          const storePersonName = storeScanObj?.scannedByName || null;
+          const storeScanTime = storeScanObj?.createdAt || null;
+
+          const supScanObj = lookupInfo?.supervisorScan;
+          const isSupDone = currentStage >= 4 || Boolean(supScanObj);
+          const isSupPartial =
+            isSupDone && (supScanObj?.status === 'pending' || isPartialOverall);
+          const supPersonName =
+            supScanObj?.scannedByName ||
+            lookupInfo?.closedBy ||
+            matchedGateRecord?.supervisorName ||
+            null;
+          const supScanTime =
+            supScanObj?.createdAt ||
+            lookupInfo?.closedAt ||
+            matchedGateRecord?.supervisorReceivedAt ||
+            null;
+
+          const getBadge = (done: boolean, partial: boolean, pendingLabel = 'Pending') => {
+            if (partial) {
+              return { bg: '#FEF3C7', text: '#B45309', label: 'Half Item Received' };
+            }
+            if (done) {
+              return { bg: '#DCFCE7', text: '#166534', label: 'Done' };
+            }
+            return {
+              bg: isDark ? '#1E293B' : '#F1F5F9',
+              text: colors.textSecondary,
+              label: pendingLabel,
+            };
+          };
+
+          const createdBadge = getBadge(isOrderCreated, false, 'Not Created');
+          const gateBadge = getBadge(isGateDone, isGatePartial, 'Pending');
+          const storeBadge = getBadge(isStoreDone, isStorePartial, 'Pending');
+          const supBadge = getBadge(isSupDone, isSupPartial, 'Pending');
+
+          return (
+            <>
+              <Text style={[styles.diagramSectionTitle, { color: colors.text }]}>
+                Order Tracking
+              </Text>
+              <Text style={[styles.diagramSectionSub, { color: colors.textSecondary }]}>
+                Live status across Order Creation, Gate Scan, and Store Scan
               </Text>
 
-              <View style={styles.stepDetailBox}>
-                <Text style={styles.stepDetailItem}>
-                  📅 Order Date: {lookupInfo?.date ? formatDateSafe(lookupInfo.date, 'MMM d, yyyy') : 'Registered'}
-                </Text>
-                <Text style={styles.stepDetailItem}>
-                  🏢 Vendor: {lookupInfo?.vendor || (matchedGateRecord as any)?.supplier || 'Approved Vendor'}
-                </Text>
-                <Text style={styles.stepDetailItem}>
-                  🏷️ PO Number: {cleanPoNumber}
-                </Text>
-              </View>
-            </Card>
-          </View>
-
-          {/* STAGE 2: Gate Inward Scan (Material Gate Par Hai) */}
-          <View style={styles.stepRow}>
-            <View style={styles.stepIndicatorCol}>
-              <View
-                style={[
-                  styles.stepCircle,
-                  {
-                    backgroundColor:
-                      currentStage >= 3 ? '#10B981' : currentStage === 2 ? '#F59E0B' : '#94A3B8',
-                  },
-                ]}
-              >
-                <Ionicons name="shield-checkmark" size={16} color="#FFFFFF" />
-              </View>
-              <View style={[styles.connectingLine, { backgroundColor: currentStage >= 3 ? '#10B981' : colors.border }]} />
-            </View>
-
-            <Card
-              padding={14}
-              style={[
-                styles.stepCard,
-                currentStage === 2 && { borderColor: '#F59E0B', borderWidth: 2 },
-              ]}
-            >
-              <View style={styles.stepCardHeader}>
-                <Text style={[styles.stepNumber, { color: currentStage >= 2 ? '#D97706' : colors.textSecondary }]}>
-                  STAGE 2
-                </Text>
-                <View
-                  style={[
-                    styles.badgePill,
-                    {
-                      backgroundColor:
-                        currentStage >= 2 ? '#FEF3C7' : isDark ? '#1E293B' : '#F1F5F9',
-                    },
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.badgePillText,
-                      {
-                        color:
-                          currentStage >= 2 ? '#B45309' : colors.textSecondary,
-                        fontWeight: '700',
-                      },
-                    ]}
-                  >
-                    {currentStage >= 2 ? '📍 Material Gate Par Hai' : '⏳ Awaiting Gate Scan'}
-                  </Text>
-                </View>
-              </View>
-
-              <Text style={[styles.stepTitle, { color: colors.text }]}>
-                Gate Inward Scan
-              </Text>
-
-              {currentStage >= 2 ? (
-                <View style={[styles.stepDetailBox, { backgroundColor: isDark ? '#1E293B' : '#FFFBEB' }]}>
-                  <Text style={[styles.stepDetailItem, { fontWeight: '700', color: '#B45309' }]}>
-                    🛡️ Status: WITH GATE PERSON
-                  </Text>
-                  <Text style={styles.stepDetailItem}>
-                    👤 Gate Officer: {matchedGateRecord?.gateOperatorName || lookupInfo?.gateInwardScan?.scannedByName || 'Security Gate 1'}
-                  </Text>
-                  <Text style={styles.stepDetailItem}>
-                    🕒 Inward Time:{' '}
-                    {matchedGateRecord?.gateScannedAt
-                      ? formatDateSafe(matchedGateRecord.gateScannedAt, 'MMM d, yyyy h:mm a')
-                      : lookupInfo?.gateInwardScan?.createdAt
-                      ? formatDateSafe(lookupInfo.gateInwardScan.createdAt, 'MMM d, yyyy h:mm a')
-                      : 'Today (Live)'}
-                  </Text>
-                  <Text style={styles.stepDetailItem}>
-                    📦 Verified Qty: {matchedGateRecord?.quantity || (lookupInfo?.expectedQuantity ? `${lookupInfo.expectedQuantity} ${lookupInfo.expectedUnit || 'PCS'}` : '1 BOX')}
-                  </Text>
-                  <Text style={styles.stepDetailItem}>
-                    📄 RGP Document: {matchedGateRecord?.rgpNumber || cleanRgpNumber}
-                  </Text>
-                  {matchedGateRecord?.notes || lookupInfo?.gateInwardScan?.note ? (
-                    <Text style={[styles.stepDetailItem, { fontStyle: 'italic' }]}>
-                      📝 Note: {matchedGateRecord?.notes || lookupInfo?.gateInwardScan?.note}
-                    </Text>
-                  ) : null}
-                </View>
-              ) : (
-                <View style={[styles.stepDetailBox, { backgroundColor: isDark ? '#1E293B' : '#F8FAFC' }]}>
-                  <Text style={[styles.stepDetailItem, { color: colors.textSecondary }]}>
-                    • Gate inward scan not recorded yet.
-                  </Text>
-                  <Text style={[styles.stepDetailItem, { color: colors.textSecondary }]}>
-                    • Scan material QR or enter PO at gate to register.
-                  </Text>
-                </View>
-              )}
-
-              {/* WhatsApp-Style Notification Delivery & Read Receipts */}
-              {currentStage >= 2 && (
-                <View
-                  style={[
-                    styles.receiptCard,
-                    {
-                      backgroundColor: isDark ? '#0F172A' : '#F8FAFC',
-                      borderColor:
-                        gateDeliveryStatus === 'acknowledged'
-                          ? '#1E88E5'
-                          : gateDeliveryStatus === 'delivered'
-                          ? '#F59E0B'
-                          : isDark ? '#334155' : '#E2E8F0',
-                    },
-                  ]}
-                >
-                  <View style={styles.receiptCardHeader}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <View style={styles.workflowContainer}>
+                {/* STEP 1: PO / Order Created */}
+                <View style={styles.stepRow}>
+                  <View style={styles.stepIndicatorCol}>
+                    <View
+                      style={[
+                        styles.stepCircle,
+                        { backgroundColor: isOrderCreated ? '#10B981' : '#94A3B8' },
+                      ]}
+                    >
                       <Ionicons
-                        name="notifications"
-                        size={15}
-                        color={gateDeliveryStatus === 'acknowledged' ? '#1E88E5' : '#F59E0B'}
+                        name={isOrderCreated ? 'checkmark' : 'document-text-outline'}
+                        size={17}
+                        color="#FFFFFF"
                       />
-                      <Text style={[styles.receiptCardTitle, { color: colors.text }]}>
-                        NOTIFICATION RECEIPT
+                    </View>
+                    <View
+                      style={[
+                        styles.connectingLine,
+                        { backgroundColor: isGateDone ? '#10B981' : colors.border },
+                      ]}
+                    />
+                  </View>
+
+                  <Card padding={14} style={styles.stepCard}>
+                    <View style={styles.stepCardHeader}>
+                      <Text style={[styles.stepNumber, { color: isOrderCreated ? '#059669' : colors.textSecondary }]}>
+                        STEP 1 · ORDER
+                      </Text>
+                      <View style={[styles.badgePill, { backgroundColor: createdBadge.bg }]}>
+                        <Text style={[styles.badgePillText, { color: createdBadge.text }]}>
+                          {isOrderCreated ? '✓ Done' : '⏳ Not Created'}
+                        </Text>
+                      </View>
+                    </View>
+
+                    <Text style={[styles.stepTitle, { color: colors.text }]}>
+                      {isRgpDoc ? 'RGP Created' : 'PO Created'}
+                    </Text>
+
+                    <View style={[styles.stepDetailBox, { backgroundColor: isDark ? '#1E293B' : '#F8FAFC' }]}>
+                      <Text style={[styles.stepDetailItem, { color: colors.text }]}>
+                        Document No: <Text style={{ fontWeight: '700' }}>{displayDocNo}</Text>
+                      </Text>
+                      <Text style={[styles.stepDetailItem, { color: colors.textSecondary }]}>
+                        Supplier: {lookupInfo?.vendor || lookupInfo?.supplierName || (matchedGateRecord as any)?.supplier || '—'}
+                      </Text>
+                      <Text style={[styles.stepDetailItem, { color: colors.textSecondary }]}>
+                        Date: {lookupInfo?.date ? formatDateSafe(lookupInfo.date, 'dd MMM yyyy') : isOrderCreated ? 'Registered' : '—'}
                       </Text>
                     </View>
-                    <DeliveryReceiptTicks
-                      status={gateDeliveryStatus}
-                      acknowledgedByName={gateAckByName}
-                      size={17}
-                      showLabel={false}
+                  </Card>
+                </View>
+
+                {/* STEP 2: Gate Scanned */}
+                <View style={styles.stepRow}>
+                  <View style={styles.stepIndicatorCol}>
+                    <View
+                      style={[
+                        styles.stepCircle,
+                        {
+                          backgroundColor: isGatePartial
+                            ? '#F59E0B'
+                            : isGateDone
+                            ? '#10B981'
+                            : '#94A3B8',
+                        },
+                      ]}
+                    >
+                      <Ionicons
+                        name={isGatePartial ? 'pie-chart' : isGateDone ? 'checkmark' : 'shield-outline'}
+                        size={17}
+                        color="#FFFFFF"
+                      />
+                    </View>
+                    <View
+                      style={[
+                        styles.connectingLine,
+                        { backgroundColor: isStoreDone ? '#10B981' : colors.border },
+                      ]}
                     />
                   </View>
 
-                  <View style={styles.receiptCardBody}>
-                    <DeliveryReceiptTicks
-                      status={gateDeliveryStatus}
-                      acknowledgedByName={gateAckByName}
-                      acknowledgedAt={gateAckAt}
-                      deliveredAt={gateDeliveredAt}
-                      size={17}
-                      showLabel={true}
-                    />
-                  </View>
-
-                  <Text style={[styles.receiptCardNote, { color: colors.textSecondary }]}>
-                    {gateDeliveryStatus === 'acknowledged'
-                      ? `✓✓ Verified: Recipient saw the alarm and acknowledged receipt${gateAckByName ? ` (${gateAckByName})` : ''}.`
-                      : gateDeliveryStatus === 'delivered'
-                      ? '✓✓ Delivered: Alarm is actively ringing on recipient device!'
-                      : '✓ Stored in database (pending recipient device delivery).'}
-                  </Text>
-                </View>
-              )}
-
-              {/* Actions for Stage 2 Gate */}
-              {currentStage === 2 && (
-                <View style={{ marginTop: 10, gap: 8 }}>
-                  <Button
-                    label="Notify Supervisor Again"
-                    variant="outline"
-                    size="sm"
-                    loading={isNotifying}
-                    icon={<Ionicons name="notifications-outline" size={16} color={colors.primary} />}
-                    onPress={handleNotifySupervisor}
-                  />
-
-                  {/* 1-Click Store Collection Action */}
-                  <Button
-                    label="Confirm Store Collection (Move to Store)"
-                    variant="primary"
-                    size="sm"
-                    loading={isStoreCollecting}
-                    icon={<Ionicons name="cube-outline" size={16} color="#FFFFFF" />}
-                    onPress={handleStoreCollectAction}
-                  />
-
-                  {/* Raise Complaint / Query Button */}
-                  <Button
-                    label="Raise Query / Complaint"
-                    variant="ghost"
-                    size="sm"
-                    icon={<Ionicons name="chatbubble-ellipses-outline" size={16} color={colors.textSecondary} />}
-                    onPress={() => setComplaintModalVisible(true)}
-                  />
-                </View>
-              )}
-            </Card>
-          </View>
-
-          {/* STAGE 3: Store Inward Scan & Collection (Material Store Mein Hai) */}
-          <View style={styles.stepRow}>
-            <View style={styles.stepIndicatorCol}>
-              <View
-                style={[
-                  styles.stepCircle,
-                  {
-                    backgroundColor:
-                      currentStage >= 4 ? '#10B981' : currentStage === 3 ? '#3B82F6' : '#94A3B8',
-                  },
-                ]}
-              >
-                <Ionicons name="cube" size={16} color="#FFFFFF" />
-              </View>
-              <View style={[styles.connectingLine, { backgroundColor: currentStage >= 4 ? '#10B981' : colors.border }]} />
-            </View>
-
-            <Card
-              padding={14}
-              style={[
-                styles.stepCard,
-                currentStage === 3 && { borderColor: '#3B82F6', borderWidth: 2 },
-              ]}
-            >
-              <View style={styles.stepCardHeader}>
-                <Text style={[styles.stepNumber, { color: currentStage >= 3 ? '#2563EB' : colors.textSecondary }]}>
-                  STAGE 3
-                </Text>
-                <View
-                  style={[
-                    styles.badgePill,
-                    {
-                      backgroundColor:
-                        currentStage >= 3 ? '#DBEAFE' : isDark ? '#1E293B' : '#F1F5F9',
-                    },
-                  ]}
-                >
-                  <Text
+                  <Card
+                    padding={14}
                     style={[
-                      styles.badgePillText,
-                      {
-                        color:
-                          currentStage >= 3 ? '#1D4ED8' : colors.textSecondary,
-                        fontWeight: '700',
-                      },
+                      styles.stepCard,
+                      isGatePartial && { borderColor: '#F59E0B', borderWidth: 1.5 },
                     ]}
                   >
-                    {currentStage >= 3 ? '✓ In Store (Collected)' : '⏳ Awaiting Store Collection'}
-                  </Text>
-                </View>
-              </View>
-
-              <Text style={[styles.stepTitle, { color: colors.text }]}>
-                Store Inward & Collection
-              </Text>
-
-              {currentStage >= 3 ? (
-                <View style={[styles.stepDetailBox, { backgroundColor: isDark ? '#1E293B' : '#EFF6FF' }]}>
-                  <Text style={[styles.stepDetailItem, { fontWeight: '700', color: '#1D4ED8' }]}>
-                    📦 Status: IN STORE / COLLECTED FROM GATE
-                  </Text>
-                  <Text style={styles.stepDetailItem}>
-                    👤 Store Officer: {lookupInfo?.storeScan?.scannedByName || 'Department Store'}
-                  </Text>
-                  <Text style={styles.stepDetailItem}>
-                    🕒 Collection Time:{' '}
-                    {lookupInfo?.storeScan?.createdAt
-                      ? formatDateSafe(lookupInfo.storeScan.createdAt, 'MMM d, yyyy h:mm a')
-                      : 'Today (In Store)'}
-                  </Text>
-                  <Text style={styles.stepDetailItem}>
-                    🏢 Holding Bay: Main Store Holding Area (Warehouse A)
-                  </Text>
-                  {lookupInfo?.storeScan?.note ? (
-                    <Text style={[styles.stepDetailItem, { fontStyle: 'italic' }]}>
-                      📝 Note: {lookupInfo.storeScan.note}
-                    </Text>
-                  ) : null}
-                </View>
-              ) : currentStage === 2 ? (
-                <View style={[styles.stepDetailBox, { backgroundColor: isDark ? '#1E293B' : '#FFFBEB' }]}>
-                  <Text style={[styles.stepDetailItem, { color: '#B45309' }]}>
-                    • Material is waiting in Gate parcel holding bay.
-                  </Text>
-                  <Text style={[styles.stepDetailItem, { color: '#B45309' }]}>
-                    • Store Officer must collect and scan parcel to bring into Store.
-                  </Text>
-
-                  {/* Direct 1-click collection for Store */}
-                  <View style={{ marginTop: 8 }}>
-                    <Button
-                      label="Confirm Store Collection (Move to Store)"
-                      variant="primary"
-                      size="sm"
-                      loading={isStoreCollecting}
-                      icon={<Ionicons name="cube-outline" size={16} color="#FFFFFF" />}
-                      onPress={handleStoreCollectAction}
-                    />
-                  </View>
-                </View>
-              ) : (
-                <View style={[styles.stepDetailBox, { backgroundColor: isDark ? '#1E293B' : '#F8FAFC' }]}>
-                  <Text style={[styles.stepDetailItem, { color: colors.textSecondary }]}>
-                    • Store collection unlocks once material is scanned at gate.
-                  </Text>
-                </View>
-              )}
-
-              {/* Store to Supervisor Delivery Receipt */}
-              {currentStage >= 3 && (
-                <View
-                  style={[
-                    styles.receiptCard,
-                    {
-                      marginTop: 10,
-                      backgroundColor: isDark ? '#0F172A' : '#F8FAFC',
-                      borderColor:
-                        storeDeliveryStatus === 'acknowledged'
-                          ? '#1E88E5'
-                          : storeDeliveryStatus === 'delivered'
-                          ? '#3B82F6'
-                          : isDark ? '#334155' : '#E2E8F0',
-                    },
-                  ]}
-                >
-                  <View style={styles.receiptCardHeader}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                      <Ionicons
-                        name="cube-outline"
-                        size={15}
-                        color={storeDeliveryStatus === 'acknowledged' ? '#1E88E5' : '#3B82F6'}
-                      />
-                      <Text style={[styles.receiptCardTitle, { color: colors.text }]}>
-                        STORE INWARD RECEIPT
-                      </Text>
-                    </View>
-                    <DeliveryReceiptTicks
-                      status={storeDeliveryStatus}
-                      acknowledgedByName={storeAckByName}
-                      size={17}
-                      showLabel={false}
-                    />
-                  </View>
-
-                  <View style={styles.receiptCardBody}>
-                    <DeliveryReceiptTicks
-                      status={storeDeliveryStatus}
-                      acknowledgedByName={storeAckByName}
-                      acknowledgedAt={storeAckAt}
-                      size={17}
-                      showLabel={true}
-                    />
-                  </View>
-
-                  <Text style={[styles.receiptCardNote, { color: colors.textSecondary }]}>
-                    {storeDeliveryStatus === 'acknowledged'
-                      ? `✓✓ Verified: Supervisor received and verified parcel from Store.`
-                      : '✓✓ In Store: Parcel ready for Supervisor inspection & clearance.'}
-                  </Text>
-                </View>
-              )}
-
-              {/* Action: Raise Complaint if Store Delay */}
-              {currentStage === 3 && (
-                <View style={{ marginTop: 8 }}>
-                  <Button
-                    label="Raise Query / Complaint"
-                    variant="ghost"
-                    size="sm"
-                    icon={<Ionicons name="chatbubble-ellipses-outline" size={16} color={colors.textSecondary} />}
-                    onPress={() => setComplaintModalVisible(true)}
-                  />
-                </View>
-              )}
-            </Card>
-          </View>
-
-          {/* STAGE 4: Supervisor Pickup & Verification (Supervisor Ko Mil Gaya & PO Closed) */}
-          <View style={styles.stepRow}>
-            <View style={styles.stepIndicatorCol}>
-              <View
-                style={[
-                  styles.stepCircle,
-                  {
-                    backgroundColor:
-                      currentStage >= 4 ? '#10B981' : '#94A3B8',
-                  },
-                ]}
-              >
-                <Ionicons name="person" size={16} color="#FFFFFF" />
-              </View>
-            </View>
-
-            <Card
-              padding={14}
-              style={[
-                styles.stepCard,
-                currentStage >= 4 && { borderColor: '#10B981', borderWidth: 2 },
-              ]}
-            >
-              <View style={styles.stepCardHeader}>
-                <Text style={[styles.stepNumber, { color: currentStage >= 4 ? '#059669' : colors.textSecondary }]}>
-                  STAGE 4
-                </Text>
-                <View
-                  style={[
-                    styles.badgePill,
-                    {
-                      backgroundColor:
-                        currentStage >= 4
-                          ? lookupInfo?.status === 'Half Received'
-                            ? '#FEF3C7'
-                            : '#DCFCE7'
-                          : isDark ? '#1E293B' : '#F1F5F9',
-                    },
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.badgePillText,
-                      {
-                        color:
-                          currentStage >= 4
-                            ? lookupInfo?.status === 'Half Received'
+                    <View style={styles.stepCardHeader}>
+                      <Text
+                        style={[
+                          styles.stepNumber,
+                          {
+                            color: isGatePartial
                               ? '#B45309'
-                              : '#166534'
-                            : colors.textSecondary,
-                        fontWeight: '700',
-                      },
+                              : isGateDone
+                              ? '#059669'
+                              : colors.textSecondary,
+                          },
+                        ]}
+                      >
+                        STEP 2 · GATE
+                      </Text>
+                      <View style={[styles.badgePill, { backgroundColor: gateBadge.bg }]}>
+                        <Text style={[styles.badgePillText, { color: gateBadge.text }]}>
+                          {isGatePartial ? '⚠ Half Item Received' : isGateDone ? '✓ Done' : '⏳ Pending'}
+                        </Text>
+                      </View>
+                    </View>
+
+                    <Text style={[styles.stepTitle, { color: colors.text }]}>
+                      Gate Scan
+                    </Text>
+
+                    <View
+                      style={[
+                        styles.stepDetailBox,
+                        {
+                          backgroundColor: isGatePartial
+                            ? isDark ? '#1E293B' : '#FFFBEB'
+                            : isGateDone
+                            ? isDark ? '#1E293B' : '#F0FDF4'
+                            : isDark ? '#1E293B' : '#F8FAFC',
+                        },
+                      ]}
+                    >
+                      {isGateDone ? (
+                        <>
+                          <Text style={[styles.stepDetailItem, { color: colors.text }]}>
+                            Scanned By:{' '}
+                            <Text style={{ fontWeight: '700' }}>
+                              {gatePersonName || 'Gate Security'}
+                            </Text>
+                          </Text>
+                          {gateScanTime ? (
+                            <Text style={[styles.stepDetailItem, { color: colors.textSecondary }]}>
+                              Time: {formatDateSafe(gateScanTime, 'dd MMM yyyy, h:mm a')}
+                            </Text>
+                          ) : null}
+                          {gateScanObj?.note || matchedGateRecord?.notes ? (
+                            <Text style={[styles.stepDetailItem, { color: colors.textSecondary }]} numberOfLines={2}>
+                              Note: {gateScanObj?.note || matchedGateRecord?.notes}
+                            </Text>
+                          ) : null}
+                        </>
+                      ) : (
+                        <Text style={[styles.stepDetailItem, { color: colors.textSecondary }]}>
+                          Waiting for Gate inward scan
+                        </Text>
+                      )}
+                    </View>
+                  </Card>
+                </View>
+
+                {/* STEP 3: Store Scanned */}
+                <View style={styles.stepRow}>
+                  <View style={styles.stepIndicatorCol}>
+                    <View
+                      style={[
+                        styles.stepCircle,
+                        {
+                          backgroundColor: isStorePartial
+                            ? '#F59E0B'
+                            : isStoreDone
+                            ? '#10B981'
+                            : '#94A3B8',
+                        },
+                      ]}
+                    >
+                      <Ionicons
+                        name={isStorePartial ? 'pie-chart' : isStoreDone ? 'checkmark' : 'cube-outline'}
+                        size={17}
+                        color="#FFFFFF"
+                      />
+                    </View>
+                    <View
+                      style={[
+                        styles.connectingLine,
+                        { backgroundColor: isSupDone ? '#10B981' : colors.border },
+                      ]}
+                    />
+                  </View>
+
+                  <Card
+                    padding={14}
+                    style={[
+                      styles.stepCard,
+                      isStorePartial && { borderColor: '#F59E0B', borderWidth: 1.5 },
                     ]}
                   >
-                    {currentStage >= 4
-                      ? lookupInfo?.status === 'Half Received'
-                        ? '⚠️ Half Received'
-                        : '✓ Supervisor Ko Mil Gaya'
-                      : '⏳ Pending Supervisor Pickup'}
-                  </Text>
+                    <View style={styles.stepCardHeader}>
+                      <Text
+                        style={[
+                          styles.stepNumber,
+                          {
+                            color: isStorePartial
+                              ? '#B45309'
+                              : isStoreDone
+                              ? '#059669'
+                              : colors.textSecondary,
+                          },
+                        ]}
+                      >
+                        STEP 3 · STORE
+                      </Text>
+                      <View style={[styles.badgePill, { backgroundColor: storeBadge.bg }]}>
+                        <Text style={[styles.badgePillText, { color: storeBadge.text }]}>
+                          {isStorePartial ? '⚠ Half Item Received' : isStoreDone ? '✓ Done' : '⏳ Pending'}
+                        </Text>
+                      </View>
+                    </View>
+
+                    <Text style={[styles.stepTitle, { color: colors.text }]}>
+                      Store Scan
+                    </Text>
+
+                    <View
+                      style={[
+                        styles.stepDetailBox,
+                        {
+                          backgroundColor: isStorePartial
+                            ? isDark ? '#1E293B' : '#FFFBEB'
+                            : isStoreDone
+                            ? isDark ? '#1E293B' : '#EFF6FF'
+                            : isDark ? '#1E293B' : '#F8FAFC',
+                        },
+                      ]}
+                    >
+                      {isStoreDone ? (
+                        <>
+                          <Text style={[styles.stepDetailItem, { color: colors.text }]}>
+                            Scanned By:{' '}
+                            <Text style={{ fontWeight: '700' }}>
+                              {storePersonName || 'Store Team'}
+                            </Text>
+                          </Text>
+                          {storeScanTime ? (
+                            <Text style={[styles.stepDetailItem, { color: colors.textSecondary }]}>
+                              Time: {formatDateSafe(storeScanTime, 'dd MMM yyyy, h:mm a')}
+                            </Text>
+                          ) : null}
+                          {storeScanObj?.note ? (
+                            <Text style={[styles.stepDetailItem, { color: colors.textSecondary }]} numberOfLines={2}>
+                              Note: {storeScanObj.note}
+                            </Text>
+                          ) : null}
+                        </>
+                      ) : (
+                        <Text style={[styles.stepDetailItem, { color: colors.textSecondary }]}>
+                          Waiting for Store scan
+                        </Text>
+                      )}
+                    </View>
+                  </Card>
+                </View>
+
+                {/* STEP 4: Final / Supervisor Verification */}
+                <View style={styles.stepRow}>
+                  <View style={styles.stepIndicatorCol}>
+                    <View
+                      style={[
+                        styles.stepCircle,
+                        {
+                          backgroundColor: isSupPartial
+                            ? '#F59E0B'
+                            : isSupDone
+                            ? '#10B981'
+                            : '#94A3B8',
+                        },
+                      ]}
+                    >
+                      <Ionicons
+                        name={isSupPartial ? 'pie-chart' : isSupDone ? 'checkmark-done' : 'person-outline'}
+                        size={17}
+                        color="#FFFFFF"
+                      />
+                    </View>
+                  </View>
+
+                  <Card padding={14} style={styles.stepCard}>
+                    <View style={styles.stepCardHeader}>
+                      <Text
+                        style={[
+                          styles.stepNumber,
+                          {
+                            color: isSupPartial
+                              ? '#B45309'
+                              : isSupDone
+                              ? '#059669'
+                              : colors.textSecondary,
+                          },
+                        ]}
+                      >
+                        STEP 4 · VERIFICATION
+                      </Text>
+                      <View style={[styles.badgePill, { backgroundColor: supBadge.bg }]}>
+                        <Text style={[styles.badgePillText, { color: supBadge.text }]}>
+                          {isSupPartial ? '⚠ Half Item Received' : isSupDone ? '✓ Done' : '⏳ Pending'}
+                        </Text>
+                      </View>
+                    </View>
+
+                    <Text style={[styles.stepTitle, { color: colors.text }]}>
+                      Supervisor / Final Status
+                    </Text>
+
+                    <View
+                      style={[
+                        styles.stepDetailBox,
+                        {
+                          backgroundColor: isSupPartial
+                            ? isDark ? '#1E293B' : '#FFFBEB'
+                            : isSupDone
+                            ? isDark ? '#1E293B' : '#F0FDF4'
+                            : isDark ? '#1E293B' : '#F8FAFC',
+                        },
+                      ]}
+                    >
+                      {isSupDone ? (
+                        <>
+                          <Text style={[styles.stepDetailItem, { color: colors.text }]}>
+                            Verified By:{' '}
+                            <Text style={{ fontWeight: '700' }}>
+                              {supPersonName || lookupInfo?.supervisor || 'Supervisor'}
+                            </Text>
+                          </Text>
+                          {supScanTime ? (
+                            <Text style={[styles.stepDetailItem, { color: colors.textSecondary }]}>
+                              Time: {formatDateSafe(supScanTime, 'dd MMM yyyy, h:mm a')}
+                            </Text>
+                          ) : null}
+                        </>
+                      ) : (
+                        <Text style={[styles.stepDetailItem, { color: colors.textSecondary }]}>
+                          Assigned Supervisor: {lookupInfo?.supervisor || matchedGateRecord?.assignedSupervisorName || 'Pending'}
+                        </Text>
+                      )}
+                    </View>
+                  </Card>
                 </View>
               </View>
-
-              <Text style={[styles.stepTitle, { color: colors.text }]}>
-                Supervisor Pickup & Verification
-              </Text>
-
-              {currentStage >= 4 ? (
-                <View style={[styles.stepDetailBox, { backgroundColor: isDark ? '#1E293B' : '#F0FDF4' }]}>
-                  <Text style={[styles.stepDetailItem, { fontWeight: '700', color: lookupInfo?.status === 'Half Received' ? '#B45309' : '#15803D' }]}>
-                    {lookupInfo?.status === 'Half Received' ? '⚠️ Status: HALF RECEIVED (PARTIAL)' : '✅ Status: RECEIVED BY SUPERVISOR & CLOSED'}
-                  </Text>
-                  <Text style={styles.stepDetailItem}>
-                    👤 Verified By: {lookupInfo?.supervisorScan?.scannedByName || lookupInfo?.supervisor || matchedGateRecord?.supervisorName || 'Supervisor'}
-                  </Text>
-                  <Text style={styles.stepDetailItem}>
-                    🕒 Verification Time:{' '}
-                    {lookupInfo?.supervisorScan?.createdAt
-                      ? formatDateSafe(lookupInfo.supervisorScan.createdAt, 'MMM d, yyyy h:mm a')
-                      : matchedGateRecord?.supervisorReceivedAt
-                      ? formatDateSafe(matchedGateRecord.supervisorReceivedAt, 'MMM d, yyyy h:mm a')
-                      : 'Verified in Store'}
-                  </Text>
-                  <Text style={styles.stepDetailItem}>
-                    📋 Bill & Specs Check: Verified and logged in inventory.
-                  </Text>
-                  {lookupInfo?.supervisorScan?.note ? (
-                    <Text style={[styles.stepDetailItem, { fontStyle: 'italic' }]}>
-                      📝 Note: {lookupInfo.supervisorScan.note}
-                    </Text>
-                  ) : null}
-                </View>
-              ) : currentStage === 3 ? (
-                <View style={[styles.stepDetailBox, { backgroundColor: isDark ? '#1E293B' : '#EFF6FF' }]}>
-                  <Text style={[styles.stepDetailItem, { color: '#1E40AF' }]}>
-                    • Material is sitting in Store ready for verification.
-                  </Text>
-                  <Text style={[styles.stepDetailItem, { color: '#1E40AF' }]}>
-                    • Assigned to Supervisor: {lookupInfo?.supervisor || matchedGateRecord?.assignedSupervisorName || 'Amit Kumar (Warehouse A)'}.
-                  </Text>
-
-                  {/* Actions for Supervisor: Complete Close or Half Received */}
-                  <View style={{ marginTop: 10, gap: 8 }}>
-                    <Button
-                      label="Confirm Supervisor Receipt & Close PO"
-                      variant="primary"
-                      size="sm"
-                      loading={isSupReceiving}
-                      icon={<Ionicons name="checkmark-circle-outline" size={16} color="#FFFFFF" />}
-                      onPress={() => handleSupervisorReceiveAction('completed')}
-                    />
-
-                    <Button
-                      label="Mark Half / Partial Received"
-                      variant="outline"
-                      size="sm"
-                      loading={isSupReceiving}
-                      icon={<Ionicons name="pie-chart-outline" size={16} color={colors.primary} />}
-                      onPress={() => handleSupervisorReceiveAction('pending')}
-                    />
-                  </View>
-                </View>
-              ) : (
-                <View style={[styles.stepDetailBox, { backgroundColor: isDark ? '#1E293B' : '#F8FAFC' }]}>
-                  <Text style={[styles.stepDetailItem, { color: colors.textSecondary }]}>
-                    • Verification unlocks once material is collected in Store.
-                  </Text>
-                </View>
-              )}
-
-              {/* WhatsApp-Style Supervisor Verification Receipt */}
-              <View
-                style={[
-                  styles.receiptCard,
-                  {
-                    marginTop: 10,
-                    backgroundColor: isDark ? '#0F172A' : '#F8FAFC',
-                    borderColor:
-                      supDeliveryStatus === 'acknowledged'
-                        ? '#1E88E5'
-                        : isDark ? '#334155' : '#E2E8F0',
-                  },
-                ]}
-              >
-                <View style={styles.receiptCardHeader}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                    <Ionicons
-                      name="shield-checkmark"
-                      size={15}
-                      color={supDeliveryStatus === 'acknowledged' ? '#1E88E5' : '#10B981'}
-                    />
-                    <Text style={[styles.receiptCardTitle, { color: colors.text }]}>
-                      SUPERVISOR VERIFICATION RECEIPT
-                    </Text>
-                  </View>
-                  <DeliveryReceiptTicks
-                    status={supDeliveryStatus}
-                    acknowledgedByName={supAckByName}
-                    size={17}
-                    showLabel={false}
-                  />
-                </View>
-
-                <View style={styles.receiptCardBody}>
-                  <DeliveryReceiptTicks
-                    status={supDeliveryStatus}
-                    acknowledgedByName={supAckByName}
-                    acknowledgedAt={supAckAt}
-                    size={17}
-                    showLabel={true}
-                  />
-                </View>
-
-                <Text style={[styles.receiptCardNote, { color: colors.textSecondary }]}>
-                  {supDeliveryStatus === 'acknowledged'
-                    ? `✓✓ Verified by ${supAckByName}: Supervisor has verified the parcel and marked it received.`
-                    : currentStage === 3
-                    ? '✓✓ Material is in Store. Waiting for supervisor physical verification.'
-                    : '⏳ Pending Store Inward.'}
-                </Text>
-              </View>
-            </Card>
-          </View>
-        </View>
+            </>
+          );
+        })()}
 
         {/* Bottom Actions */}
         <View style={styles.bottomActions}>
