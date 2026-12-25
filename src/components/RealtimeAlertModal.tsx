@@ -219,8 +219,8 @@ export const RealtimeAlertModal: React.FC = () => {
   }, [activeNotification]);
 
   // Handle User Clicking STOP ALARM Button
-  const handleStopAlarm = async () => {
-    if (!activeNotification) return;
+  const handleStopAlarm = () => {
+    if (!activeNotification || isStopping) return;
 
     console.log('[AlarmScreen] 🛑 User clicked STOP ALARM!');
     setIsStopping(true);
@@ -235,25 +235,21 @@ export const RealtimeAlertModal: React.FC = () => {
 
     const eventId = activeNotification.eventId;
     const targetPo = activeNotification.poNumber || activeNotification.billNumber;
+    const billId = typeof activeNotification.billId === 'number' ? activeNotification.billId : undefined;
 
-    // 2. Save alarm-stopped state in backend (stops alarm for all devices, DOES NOT delete or alter PO)
-    try {
-      await notificationsApi.stopAlarm({ eventId, poNumber: targetPo });
-    } catch {}
-
-    // 3. Send acknowledgment to backend
-    await socketService.acknowledge(
-      activeNotification.eventId,
-      activeNotification.billNumber,
-      typeof activeNotification.billId === 'number' ? activeNotification.billId : undefined
-    );
-
+    // 2. Close the alarm screen immediately (optimistic UI) so user never waits 5-10s
     setIsStopping(false);
     setActiveNotification(null);
+
+    // 3. Sync alarm-stopped & acknowledgment to backend in parallel in the background
+    Promise.allSettled([
+      notificationsApi.stopAlarm({ eventId, poNumber: targetPo }),
+      socketService.acknowledge(eventId, activeNotification.billNumber, billId),
+    ]).catch(() => {});
   };
 
   // Handle User Clicking OPEN PO Button
-  const handleOpenPo = async () => {
+  const handleOpenPo = () => {
     if (!activeNotification) return;
 
     const targetPo = activeNotification.poNumber || activeNotification.billNumber;
@@ -269,22 +265,20 @@ export const RealtimeAlertModal: React.FC = () => {
       timerRef.current = null;
     }
 
-    // 2. Record opened state in backend
-    try {
-      await notificationsApi.openAlarm({ eventId, poNumber: targetPo });
-    } catch {}
-
+    // 2. Close modal immediately and navigate to PO Details
     setActiveNotification(null);
 
-    // 3. Navigate directly to PO Details / Workflow Tracker
     if (targetPo && navigation) {
       try {
-        navigation.navigate('WorkflowTracker', { poOrRgp: targetPo });
+        navigation.navigate('WorkflowTracker', { poOrRgp: targetPo, fromAlarm: true });
       } catch {
         // Fallback to LotDetail if WorkflowTracker isn't in current stack
         navigation.navigate('LotDetail', { lotNumber: targetPo });
       }
     }
+
+    // 3. Record opened state in backend in the background
+    notificationsApi.openAlarm({ eventId, poNumber: targetPo }).catch(() => {});
   };
 
   if (!activeNotification) {

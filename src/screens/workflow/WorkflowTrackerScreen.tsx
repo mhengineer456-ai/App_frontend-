@@ -64,9 +64,11 @@ export const WorkflowTrackerScreen: React.FC = () => {
   const [liveGateAckAt, setLiveGateAckAt] = useState<string | null>(null);
 
   // Search input state
+  const isFromAlarm = Boolean(route.params?.fromAlarm);
   const initialQuery = route.params?.poOrRgp || 'PO-11021';
   const [searchInput, setSearchInput] = useState(initialQuery);
   const [activeQuery, setActiveQuery] = useState(initialQuery);
+  const [showSearchBar, setShowSearchBar] = useState(!isFromAlarm);
 
   // Complaint / Query Modal State
   const [complaintModalVisible, setComplaintModalVisible] = useState(false);
@@ -140,8 +142,11 @@ export const WorkflowTrackerScreen: React.FC = () => {
     if (route.params?.poOrRgp) {
       setSearchInput(route.params.poOrRgp);
       setActiveQuery(route.params.poOrRgp);
+      if (route.params.fromAlarm) {
+        setShowSearchBar(false);
+      }
     }
-  }, [route.params?.poOrRgp]);
+  }, [route.params?.poOrRgp, route.params?.fromAlarm]);
 
   useEffect(() => {
     setLiveGateAckStatus(null);
@@ -451,12 +456,34 @@ export const WorkflowTrackerScreen: React.FC = () => {
           </Pressable>
           <View style={{ flex: 1, marginLeft: 12 }}>
             <Text style={[styles.headerTitle, { color: colors.text }]}>
-              Workflow Tracker
+              {isFromAlarm ? 'PO Order Details' : 'Workflow Tracker'}
             </Text>
             <Text style={[styles.headerSub, { color: colors.textSecondary }]}>
-              PO & RGP Movement (Gate → Store → Supervisor)
+              {isFromAlarm
+                ? `${activeQuery} · Live Material & Movement Details`
+                : 'PO & RGP Movement (Gate → Store → Supervisor)'}
             </Text>
           </View>
+          {isFromAlarm && (
+            <Pressable
+              onPress={() => setShowSearchBar((v) => !v)}
+              style={[
+                styles.scanIconBtn,
+                {
+                  backgroundColor: showSearchBar ? colors.primary : colors.surface,
+                  marginRight: 8,
+                  borderWidth: 1,
+                  borderColor: showSearchBar ? colors.primary : colors.border,
+                },
+              ]}
+            >
+              <Ionicons
+                name="search-outline"
+                size={19}
+                color={showSearchBar ? '#FFFFFF' : colors.text}
+              />
+            </Pressable>
+          )}
           <Pressable
             onPress={() => navigation.navigate('Scanner')}
             style={[styles.scanIconBtn, { backgroundColor: colors.primary }]}
@@ -466,6 +493,7 @@ export const WorkflowTrackerScreen: React.FC = () => {
         </View>
 
         {/* Search Bar for PO # or RGP # */}
+        {showSearchBar && (
         <Card padding={14} style={styles.searchCard}>
           <View style={[styles.searchInputWrapper, { borderColor: colors.border, backgroundColor: colors.surface }]}>
             <Ionicons name="search" size={20} color={colors.primary} style={{ marginRight: 8 }} />
@@ -529,6 +557,7 @@ export const WorkflowTrackerScreen: React.FC = () => {
             ))}
           </ScrollView>
         </Card>
+        )}
 
         {/* Live Hero Status Banner (In Hindi & English) */}
         {currentStage === 2 && (
@@ -643,7 +672,23 @@ export const WorkflowTrackerScreen: React.FC = () => {
           </View>
         )}
 
-        {currentStage === 0 && (
+        {loadingLookup && !lookupInfo && !matchedGateRecord && (
+          <Card padding={20} style={styles.summaryCard}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+              <Ionicons name="sync-outline" size={22} color={colors.primary} />
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.summaryPo, { color: colors.text, fontSize: 15 }]}>
+                  Loading PO Details...
+                </Text>
+                <Text style={[styles.summaryRgp, { color: colors.textSecondary }]}>
+                  Fetching live order items, supplier, and gate status for {activeQuery}
+                </Text>
+              </View>
+            </View>
+          </Card>
+        )}
+
+        {!loadingLookup && currentStage === 0 && (
           <View style={[styles.statusHeroBanner, { backgroundColor: '#FEE2E2', borderColor: '#EF4444' }]}>
             <View style={styles.heroLeft}>
               <View style={[styles.heroIconBadge, { backgroundColor: '#EF4444' }]}>
@@ -662,65 +707,189 @@ export const WorkflowTrackerScreen: React.FC = () => {
           </View>
         )}
 
-        {/* Material & PO Summary Card */}
-        {Boolean(lookupInfo || matchedGateRecord) && (
-          <Card padding={16} style={styles.summaryCard}>
-            <View style={styles.summaryTopRow}>
-              <View style={{ flex: 1 }}>
-                <Text style={[styles.summaryPo, { color: colors.primary }]}>
-                  {cleanPoNumber}
-                </Text>
-                <Text style={[styles.summaryRgp, { color: colors.textSecondary }]}>
-                  Generated RGP #: {matchedGateRecord?.rgpNumber || cleanRgpNumber}
-                </Text>
-              </View>
-              <View style={[styles.vendorTag, { backgroundColor: isDark ? '#1E293B' : '#F8FAFC' }]}>
-                <Ionicons name="business-outline" size={14} color={colors.primary} />
-                <Text style={[styles.vendorText, { color: colors.text }]} numberOfLines={1}>
-                  {lookupInfo?.vendor || (matchedGateRecord as any)?.supplier || 'Approved Vendor'}
-                </Text>
-              </View>
-            </View>
+        {/* Professional PO & Material Details Card */}
+        {Boolean(lookupInfo || matchedGateRecord) && (() => {
+          const isRgpDoc =
+            lookupInfo?.docType === 'RGP' ||
+            /^RGP/i.test(String(lookupInfo?.rgpNumber || activeQuery));
+          const docBadgeLabel = lookupInfo?.isZip
+            ? 'ZIP PO'
+            : lookupInfo?.isDoori
+            ? 'DORI PO'
+            : isRgpDoc
+            ? 'RGP'
+            : 'PO';
+          const primaryDocNo = isRgpDoc
+            ? lookupInfo?.rgpNumber || matchedGateRecord?.rgpNumber || cleanRgpNumber
+            : lookupInfo?.poNumber || matchedGateRecord?.poNumber || cleanPoNumber;
+          const supplierDisplay =
+            lookupInfo?.vendor ||
+            lookupInfo?.supplierName ||
+            (matchedGateRecord as any)?.supplier ||
+            'Approved Vendor';
+          const orderItems: any[] = Array.isArray(lookupInfo?.items)
+            ? lookupInfo.items
+            : [];
+          const flowStatusLabel =
+            currentStage === 4
+              ? lookupInfo?.status === 'Half Received'
+                ? 'Half Received'
+                : 'Closed'
+              : currentStage === 3
+              ? 'In Store'
+              : currentStage === 2
+              ? 'At Gate'
+              : 'PO Issued';
+          const flowStatusStyle =
+            currentStage === 4 && lookupInfo?.status !== 'Half Received'
+              ? { bg: '#DCFCE7', text: '#166534' }
+              : currentStage === 3
+              ? { bg: '#DBEAFE', text: '#1D4ED8' }
+              : currentStage === 2
+              ? { bg: '#FEF3C7', text: '#B45309' }
+              : { bg: '#E0F2FE', text: '#0369A1' };
+          const latestNote =
+            lookupInfo?.supervisorScan?.note ||
+            lookupInfo?.storeScan?.note ||
+            lookupInfo?.gateInwardScan?.note ||
+            matchedGateRecord?.notes;
 
-            <View style={[styles.divider, { backgroundColor: colors.border }]} />
+          return (
+            <Card padding={16} style={styles.summaryCard}>
+              <View style={styles.summaryTopRow}>
+                <View style={{ flex: 1, paddingRight: 8 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+                    <View style={[styles.docTypeBadge, { backgroundColor: isDark ? '#1E3A8A' : '#EFF6FF' }]}>
+                      <Text style={[styles.docTypeBadgeText, { color: colors.primary }]}>
+                        {docBadgeLabel}
+                      </Text>
+                    </View>
+                    <View style={[styles.docTypeBadge, { backgroundColor: flowStatusStyle.bg }]}>
+                      <Text style={[styles.docTypeBadgeText, { color: flowStatusStyle.text }]}>
+                        {flowStatusLabel}
+                      </Text>
+                    </View>
+                  </View>
+                  <Text style={[styles.summaryPo, { color: colors.text }]}>
+                    {primaryDocNo}
+                  </Text>
+                  {lookupInfo?.rgpNumber && !isRgpDoc ? (
+                    <Text style={[styles.summaryRgp, { color: colors.textSecondary }]}>
+                      Linked RGP: {lookupInfo.rgpNumber}
+                    </Text>
+                  ) : null}
+                </View>
 
-            <View style={styles.metaGrid}>
-              <View style={styles.metaCol}>
-                <Text style={[styles.metaColLabel, { color: colors.textSecondary }]}>MATERIAL</Text>
-                <Text style={[styles.metaColValue, { color: colors.text }]} numberOfLines={2}>
-                  {lookupInfo?.materialName || matchedGateRecord?.materialName || 'Material Lot'}
-                </Text>
+                <View style={[styles.vendorTag, { backgroundColor: isDark ? '#1E293B' : '#F8FAFC' }]}>
+                  <Ionicons name="business-outline" size={14} color={colors.primary} />
+                  <Text style={[styles.vendorText, { color: colors.text }]} numberOfLines={1}>
+                    {supplierDisplay}
+                  </Text>
+                </View>
               </View>
-              <View style={styles.metaCol}>
-                <Text style={[styles.metaColLabel, { color: colors.textSecondary }]}>QUANTITY</Text>
-                <Text style={[styles.metaColValue, { color: colors.primary, fontFamily: typography.fontFamily.bold }]}>
-                  {lookupInfo?.expectedQuantity ? `${lookupInfo.expectedQuantity} ${lookupInfo.expectedUnit || 'PCS'}` : (matchedGateRecord?.quantity || '1 BOX')}
-                </Text>
-              </View>
-            </View>
 
-            <View style={[styles.metaGrid, { marginTop: 10 }]}>
-              <View style={styles.metaCol}>
-                <Text style={[styles.metaColLabel, { color: colors.textSecondary }]}>ASSIGNED SUPERVISOR</Text>
-                <Text style={[styles.metaColValue, { color: colors.text }]}>
-                  {lookupInfo?.supervisor || matchedGateRecord?.assignedSupervisorName || 'Amit Kumar (Warehouse A)'}
-                </Text>
+              <View style={[styles.divider, { backgroundColor: colors.border }]} />
+
+              <View style={styles.metaGrid}>
+                <View style={[styles.metaCol, { paddingRight: 8 }]}>
+                  <Text style={[styles.metaColLabel, { color: colors.textSecondary }]}>MATERIAL SUMMARY</Text>
+                  <Text style={[styles.metaColValue, { color: colors.text }]} numberOfLines={2}>
+                    {lookupInfo?.materialName || matchedGateRecord?.materialName || 'Material Lot'}
+                  </Text>
+                </View>
+                <View style={styles.metaCol}>
+                  <Text style={[styles.metaColLabel, { color: colors.textSecondary }]}>TOTAL QUANTITY</Text>
+                  <Text style={[styles.metaColValue, { color: colors.primary, fontFamily: typography.fontFamily.bold }]}>
+                    {lookupInfo?.expectedQuantity
+                      ? `${lookupInfo.expectedQuantity} ${lookupInfo.expectedUnit || 'PCS'}`
+                      : matchedGateRecord?.quantity || '—'}
+                  </Text>
+                </View>
               </View>
-              <View style={styles.metaCol}>
-                <Text style={[styles.metaColLabel, { color: colors.textSecondary }]}>FLOW STATUS</Text>
-                <Text style={[styles.metaColValue, { color: colors.primary, fontFamily: typography.fontFamily.bold }]}>
-                  {currentStage === 4
-                    ? (lookupInfo?.status === 'Half Received' ? 'Half Received' : 'Closed')
-                    : currentStage === 3
-                    ? 'In Store'
-                    : currentStage === 2
-                    ? 'At Gate'
-                    : 'PO Issued'}
-                </Text>
+
+              <View style={[styles.metaGrid, { marginTop: 12 }]}>
+                <View style={[styles.metaCol, { paddingRight: 8 }]}>
+                  <Text style={[styles.metaColLabel, { color: colors.textSecondary }]}>ASSIGNED SUPERVISOR</Text>
+                  <Text style={[styles.metaColValue, { color: colors.text }]}>
+                    {lookupInfo?.supervisor || matchedGateRecord?.assignedSupervisorName || 'Not Assigned'}
+                  </Text>
+                </View>
+                <View style={styles.metaCol}>
+                  <Text style={[styles.metaColLabel, { color: colors.textSecondary }]}>ORDER DATE</Text>
+                  <Text style={[styles.metaColValue, { color: colors.text }]}>
+                    {lookupInfo?.date ? formatDateSafe(lookupInfo.date, 'dd MMM yyyy') : '—'}
+                  </Text>
+                </View>
               </View>
-            </View>
-          </Card>
-        )}
+
+              {(lookupInfo?.department || lookupInfo?.designName || lookupInfo?.vehicleNo || lookupInfo?.requestedBy) ? (
+                <View style={[styles.metaGrid, { marginTop: 12 }]}>
+                  <View style={[styles.metaCol, { paddingRight: 8 }]}>
+                    <Text style={[styles.metaColLabel, { color: colors.textSecondary }]}>
+                      {lookupInfo?.department ? 'DEPARTMENT' : 'DESIGN / CATEGORY'}
+                    </Text>
+                    <Text style={[styles.metaColValue, { color: colors.text }]} numberOfLines={1}>
+                      {lookupInfo?.department || lookupInfo?.designName || '—'}
+                    </Text>
+                  </View>
+                  <View style={styles.metaCol}>
+                    <Text style={[styles.metaColLabel, { color: colors.textSecondary }]}>
+                      {lookupInfo?.vehicleNo ? 'VEHICLE NO' : 'REQUESTED BY'}
+                    </Text>
+                    <Text style={[styles.metaColValue, { color: colors.text }]} numberOfLines={1}>
+                      {lookupInfo?.vehicleNo || lookupInfo?.requestedBy || '—'}
+                    </Text>
+                  </View>
+                </View>
+              ) : null}
+
+              {orderItems.length > 0 ? (
+                <View style={[styles.poItemsBox, { backgroundColor: isDark ? '#0F172A' : '#F8FAFC', borderColor: colors.border }]}>
+                  <Text style={[styles.poItemsHeader, { color: colors.textSecondary }]}>
+                    ORDER ITEMS ({orderItems.length})
+                  </Text>
+                  {orderItems.slice(0, 8).map((item, idx) => {
+                    const itemName = item?.materialName || item?.itemName || item?.name || item?.description || `Item ${idx + 1}`;
+                    const itemQty = item?.quantity ?? item?.qty ?? item?.expectedQuantity;
+                    const itemUnit = item?.unit || item?.uom || lookupInfo?.expectedUnit || 'PCS';
+                    return (
+                      <View
+                        key={`po-item-${idx}`}
+                        style={[
+                          styles.poItemRow,
+                          idx > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+                        ]}
+                      >
+                        <Text style={[styles.poItemName, { color: colors.text }]} numberOfLines={2}>
+                          {idx + 1}. {itemName}
+                        </Text>
+                        {itemQty !== undefined && itemQty !== null ? (
+                          <Text style={[styles.poItemQty, { color: colors.primary }]}>
+                            {itemQty} {itemUnit}
+                          </Text>
+                        ) : null}
+                      </View>
+                    );
+                  })}
+                  {orderItems.length > 8 ? (
+                    <Text style={[styles.poItemsMore, { color: colors.textSecondary }]}>
+                      +{orderItems.length - 8} more item(s)
+                    </Text>
+                  ) : null}
+                </View>
+              ) : null}
+
+              {latestNote ? (
+                <View style={[styles.poNoteBox, { backgroundColor: isDark ? '#1E293B' : '#FFFBEB', borderColor: isDark ? '#334155' : '#FDE68A' }]}>
+                  <Ionicons name="chatbubble-ellipses-outline" size={14} color={isDark ? '#FBBF24' : '#B45309'} style={{ marginTop: 1 }} />
+                  <Text style={[styles.poNoteText, { color: isDark ? '#E2E8F0' : '#92400E' }]} numberOfLines={3}>
+                    {latestNote}
+                  </Text>
+                </View>
+              ) : null}
+            </Card>
+          );
+        })()}
 
         {/* WORKFLOW DIAGRAM FLOWCHART: Gate → Store → Supervisor */}
         <Text style={[styles.diagramSectionTitle, { color: colors.text }]}>
@@ -1799,5 +1968,64 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     marginTop: 20,
     alignItems: 'center',
+  },
+  docTypeBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+  },
+  docTypeBadgeText: {
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.5,
+  },
+  poItemsBox: {
+    marginTop: 14,
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 12,
+  },
+  poItemsHeader: {
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.6,
+    marginBottom: 6,
+  },
+  poItemRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 7,
+    gap: 10,
+  },
+  poItemName: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '600',
+    lineHeight: 17,
+  },
+  poItemQty: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  poItemsMore: {
+    fontSize: 11,
+    fontWeight: '600',
+    marginTop: 4,
+  },
+  poNoteBox: {
+    marginTop: 12,
+    borderWidth: 1,
+    borderRadius: 10,
+    padding: 10,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+  },
+  poNoteText: {
+    flex: 1,
+    fontSize: 12,
+    lineHeight: 17,
+    fontWeight: '500',
   },
 });
