@@ -291,7 +291,9 @@ export async function syncOneSignalUser(user: User | null): Promise<void> {
   activeAuthUser = user;
   if (!user) {
     stopRepeatingAlertSound();
-    Notifications.dismissAllNotificationsAsync().catch(() => {});
+    if (typeof Notifications?.dismissAllNotificationsAsync === 'function') {
+      Notifications.dismissAllNotificationsAsync().catch(() => {});
+    }
     try {
       await notificationsApi.unregisterFcmToken();
       await SecureStore.deleteItemAsync(PENDING_UNREGISTER_KEY).catch(() => {});
@@ -325,7 +327,7 @@ export async function syncOneSignalUser(user: User | null): Promise<void> {
     }
 
     // 2. Get Native Android FCM Device Token
-    if (Platform.OS === 'android') {
+    if (Platform.OS === 'android' && typeof Notifications?.getDevicePushTokenAsync === 'function') {
       try {
         const deviceData = await Notifications.getDevicePushTokenAsync();
         const nativeFcmToken = typeof deviceData?.data === 'string' ? deviceData.data : (deviceData as unknown as { data: string })?.data;

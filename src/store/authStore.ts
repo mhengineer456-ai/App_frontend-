@@ -63,7 +63,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     setStoredTokens(accessToken, refreshToken);
     writeStorageItem(USER_KEY, JSON.stringify(user)).catch(() => {});
 
-    syncOneSignalUser(user);
+    syncOneSignalUser(user).catch(() => {});
     socketService.setActiveUser(user);
     socketService.connect(true).then(() => {
       socketService.identify(user.role, user.name, user.id);
@@ -143,7 +143,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
       if (user && isAuthenticated) {
         socketService.setActiveUser(user);
-        syncOneSignalUser(user);
+        syncOneSignalUser(user).catch(() => {});
       } else {
         socketService.setActiveUser(null);
       }

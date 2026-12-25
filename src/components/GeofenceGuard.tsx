@@ -118,12 +118,20 @@ export const GeofenceGuard: React.FC<{ children: React.ReactNode }> = ({ childre
         }
       }
 
-      let loc = await Location.getCurrentPositionAsync({
-        accuracy: Location.Accuracy.Balanced,
-      }).catch(() => null);
+      let loc = await Promise.race([
+        Location.getCurrentPositionAsync({
+          accuracy: Location.Accuracy.Balanced,
+        }).catch(() => null),
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), 5000)),
+      ]);
 
       if (!loc) {
-        loc = lastKnown || (await Location.getLastKnownPositionAsync().catch(() => null));
+        loc =
+          lastKnown ||
+          (await Location.getCurrentPositionAsync({
+            accuracy: Location.Accuracy.Low,
+          }).catch(() => null)) ||
+          (await Location.getLastKnownPositionAsync().catch(() => null));
       }
 
       if (!loc) {

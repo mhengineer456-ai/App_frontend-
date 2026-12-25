@@ -103,10 +103,10 @@ export const SplashScreen: React.FC = () => {
             }),
           ];
 
-          // Wait for prefetch or max 2400ms timeout so app never blocks
+          // Warm React Query cache briefly (max 800ms), then continue in background
           await Promise.race([
             Promise.allSettled(prefetchTasks),
-            new Promise((resolve) => setTimeout(resolve, 2400)),
+            new Promise((resolve) => setTimeout(resolve, 800)),
           ]);
 
           if (!isCancelled) {
@@ -117,9 +117,9 @@ export const SplashScreen: React.FC = () => {
         // Fallback gracefully on any storage or network failure
       }
 
-      // Ensure minimum display duration of 1800ms for a premium visual experience
+      // Keep splash snappy (500ms minimum) so app opens fast
       const elapsed = Date.now() - startTime;
-      const minDisplayTime = 1800;
+      const minDisplayTime = 500;
       if (elapsed < minDisplayTime) {
         await new Promise((resolve) => setTimeout(resolve, minDisplayTime - elapsed));
       }
@@ -128,7 +128,7 @@ export const SplashScreen: React.FC = () => {
         // Smoothly fade out the splash screen before entering the app
         Animated.timing(fadeAnim, {
           toValue: 0,
-          duration: 300,
+          duration: 180,
           easing: Easing.in(Easing.cubic),
           useNativeDriver: true,
         }).start(() => {
