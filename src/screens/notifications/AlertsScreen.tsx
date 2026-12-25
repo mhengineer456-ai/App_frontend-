@@ -29,30 +29,66 @@ import { formatTimeAgo, isDateToday } from '../../utils/formatters';
 import { socketService } from '../../services/socketService';
 
 interface CleanNotificationDetails {
+  docType: 'PO' | 'RGP' | 'DORI' | 'ZIP';
+  docNumber: string;
   materialName: string;
-  poNumber: string;
-  rgpNumber: string;
-  quantity: string;
-  stage: 'po_generated' | 'gate_verified' | 'supervisor_verified' | 'escalated' | 'scan';
+  quantity?: string;
+  stage: 'po_generated' | 'gate_verified' | 'store_verified' | 'supervisor_verified' | 'escalated' | 'scan';
   stageLabel: string;
   verifierName?: string;
+  summaryText: string;
 }
 
 /**
- * Extracts clean, concise data from notifications (removing noisy paragraph text)
+ * Extracts clean, concise data from notifications with accurate PO/RGP/DORI/ZIP detection
  */
 function parseNotificationDetails(item: NotificationItem): CleanNotificationDetails {
   const title = (item.title || '').trim();
   const rawMsg = (item.message || '').trim();
   const lot = (item.lotNumber || '').trim();
+  const combined = `${title} ${rawMsg} ${lot}`.toUpperCase();
 
-  // 1. Stage & Label
-  let stage: 'po_generated' | 'gate_verified' | 'supervisor_verified' | 'escalated' | 'scan' = 'scan';
-  let stageLabel = 'Verified';
+  // 1. Detect Document Type (PO, RGP, DORI, ZIP) and clean Document Number
+  let docType: 'PO' | 'RGP' | 'DORI' | 'ZIP' = 'PO';
+  if (combined.includes('ZIP')) docType = 'ZIP';
+  else if (combined.includes('DORI') || combined.includes('DOORI')) docType = 'DORI';
+  else if (combined.includes('RGP')) docType = 'RGP';
 
-  if (title.includes('New PO') || title.includes('Generated') || rawMsg.includes('PO Bill #')) {
-    stage = 'po_generated';
-    stageLabel = '📋 New PO Bill';
+  const rgpMatch =
+    lot.match(/RGP[\/-][A-Z0-9\/-]+/i) ||
+    rawMsg.match(/\b(RGP[\/-][A-Z0-9\/-]+)\b/i);
+  const zipMatch =
+    lot.match(/ZIP[\/-]?[A-Z0-9\/-]+/i) ||
+    rawMsg.match(/\b(ZIP[\/-]?[A-Z0-9\/-]+)\b/i);
+  const doriMatch =
+    lot.match(/(?:DORI|DOORI)[\/-]?[A-Z0-9\/-]+/i) ||
+    rawMsg.match(/\b((?:DORI|DOORI)[\/-]?[A-Z0-9\/-]+)\b/i);
+  const poMatch =
+    lot.match(/PO[\/-][A-Z0-9\/-]+/i) ||
+    rawMsg.match(/\b(PO[\/-][A-Z0-9\/-]+)\b/i);
+
+  let docNumber = lot;
+  if (docType === 'RGP' && rgpMatch) docNumber = rgpMatch[0].toUpperCase();
+  else if (docType === 'ZIP' && zipMatch) docNumber = zipMatch[0].toUpperCase();
+  else if (docType === 'DORI' && doriMatch) docNumber = doriMatch[0].toUpperCase();
+  else if (poMatch) docNumber = poMatch[0].toUpperCase();
+  else if (!docNumber) docNumber = title || 'ORDER';
+
+  // 2. Stage & Concise Status Label
+  let stage: CleanNotificationDetails['stage'] = 'scan';
+  let stageLabel = 'Updated';
+
+  if (title.includes('ESCALATION') || title.includes('Escalat') || rawMsg.includes('SLA Breached')) {
+    stage = 'escalated';
+    stageLabel = 'SLA Breached';
+  } else if (
+    title.toLowerCase().includes('store') ||
+    rawMsg.toLowerCase().includes('store inward') ||
+    rawMsg.toLowerCase().includes('collected from gate') ||
+    rawMsg.toLowerCase().includes('in store')
+  ) {
+    stage = 'store_verified';
+    stageLabel = 'Store Received';
   } else if (
     title.includes('Supervisor') ||
     rawMsg.includes('Supervisor Verified') ||
@@ -61,87 +97,70 @@ function parseNotificationDetails(item: NotificationItem): CleanNotificationDeta
     rawMsg.includes('Closed')
   ) {
     stage = 'supervisor_verified';
-    stageLabel = 'Supervisor Verified';
+    stageLabel = rawMsg.toLowerCase().includes('half') ? 'Half Received' : 'Supervisor Verified';
   } else if (
     title.includes('Gate') ||
     title.includes('Material Gate Par Aa Gya') ||
     rawMsg.includes('Gate Verified') ||
     rawMsg.includes('gate par aa gya') ||
     rawMsg.includes('Arrived at Gate') ||
-    rawMsg.includes('Dispatched')
+    rawMsg.includes('scanned at gate') ||
+    rawMsg.includes('Gate Inward')
   ) {
     stage = 'gate_verified';
-    stageLabel = 'Gate Inward';
-  } else if (title.includes('ESCALATION') || title.includes('Escalat') || rawMsg.includes('SLA Breached')) {
-    stage = 'escalated';
-    stageLabel = '⚠️ SLA Escalated';
+    stageLabel = 'Gate Received';
+  } else if (title.includes('New PO') || title.includes('Generated') || rawMsg.includes('PO Bill #')) {
+    stage = 'po_generated';
+    stageLabel = 'PO Created';
   }
 
-  // 2. PO Number
-  let poNumber = '';
-  const poMatch = rawMsg.match(/PO:\s*(PO-[^\s\|•]+)/i) || rawMsg.match(/\((PO-[^\s\|\)\/]+)/i) || rawMsg.match(/\b(PO-\d+)\b/i);
-  if (poMatch) {
-    poNumber = poMatch[1].trim();
-  } else if (lot.startsWith('PO-')) {
-    poNumber = lot;
-  } else if (/^\d+$/.test(lot)) {
-    poNumber = `PO-${lot}`;
-  } else {
-    poNumber = lot || 'PO-11001';
-  }
-
-  // 3. RGP Number
-  let rgpNumber = '';
-  const rgpMatch = rawMsg.match(/RGP:\s*(RGP-[^\s\|•]+)/i) || rawMsg.match(/\b(RGP-\d+)\b/i);
-  if (rgpMatch) {
-    rgpNumber = rgpMatch[1].trim();
-  } else {
-    // Derive clean RGP from PO number or raw lot
-    const rawDigits = poNumber.replace(/^PO-/, '').replace(/^RGP-/, '');
-    rgpNumber = `RGP-${rawDigits}`;
-  }
-
-  // 4. Quantity
-  let quantity = '1 BOX';
-  const qtyMatch = rawMsg.match(/Qty:\s*([^\s\|•\)]+(?:\s+[a-zA-Z]+)?)/i) || rawMsg.match(/(\d+\s*(?:PCS|BOX|PACK|ROLL|BAG|KG|LTR|BUNDLE|MTR))/i);
+  // 3. Optional Quantity (only show when explicitly found)
+  let quantity: string | undefined;
+  const qtyMatch =
+    rawMsg.match(/Qty:\s*([^\s\|•\)]+(?:\s+[a-zA-Z]+)?)/i) ||
+    rawMsg.match(/(\d+\s*(?:PCS|BOX|PACK|ROLL|BAG|KG|LTR|BUNDLE|MTR))/i);
   if (qtyMatch) {
     quantity = qtyMatch[1].trim();
   }
 
-  // 5. Material Name (remove all bracketed suppliers, PO suffixes, and filler sentences)
-  let materialName = 'Material Lot';
+  // 4. Material / Short Summary
+  let materialName = '';
   if (rawMsg.includes('| PO:')) {
     materialName = rawMsg.split('| PO:')[0].trim();
-  } else if (rawMsg.includes('(')) {
+  } else if (rawMsg.includes('(') && !rawMsg.startsWith('SLA')) {
     materialName = rawMsg.split('(')[0].trim();
-  } else if (rawMsg.includes('was verified')) {
-    materialName = rawMsg.split('was verified')[0].trim();
-  } else if (rawMsg.includes('scanned at gate')) {
-    materialName = rawMsg.split('scanned at gate')[0].trim();
   }
+  materialName = materialName
+    .replace(/\s*-\s*[A-Za-z0-9\s]+Mills$/i, '')
+    .replace(/\s*-\s*YKK.*$/i, '')
+    .trim();
 
-  // Clean trailing dashes or supplier names e.g. " - EuroCotton Mills"
-  materialName = materialName.replace(/\s*-\s*[A-Za-z0-9\s]+Mills$/i, '');
-  materialName = materialName.replace(/\s*-\s*YKK.*$/i, '');
-  materialName = materialName.trim() || 'Material Lot';
-
-  // 6. Verifier / Receiver Name
-  let verifierName = '';
-  const verifierMatch =
-    rawMsg.match(/(?:Verified by|scanned at gate by|scanned by|received by|picked up by supervisor|store inward by)\s+([^.\n]+)/i);
+  // 5. Person Name
+  let verifierName: string | undefined;
+  const verifierMatch = rawMsg.match(
+    /(?:Verified by|scanned at gate by|scanned by|received by|picked up by supervisor|store inward by|not acknowledged by)\s+([^.\n]+)/i
+  );
   if (verifierMatch) {
-    const rawName = verifierMatch[1].replace(/Status:.*$/i, '').replace(/\.$/, '').trim();
-    verifierName = `Received by: ${rawName}`;
+    verifierName = verifierMatch[1].replace(/Status:.*$/i, '').replace(/\.$/, '').trim();
   }
+
+  const summaryText =
+    materialName ||
+    rawMsg
+      .replace(/^SLA Breached\s*\([^)]*\):\s*/i, '')
+      .replace(/\s*Urgent pickup required\.?/i, '')
+      .trim() ||
+    title;
 
   return {
-    materialName,
-    poNumber,
-    rgpNumber,
+    docType,
+    docNumber,
+    materialName: materialName || 'Material Order',
     quantity,
     stage,
     stageLabel,
     verifierName,
+    summaryText,
   };
 }
 
@@ -327,28 +346,41 @@ export const AlertsScreen: React.FC = () => {
     const isUnread = !item.isRead;
     const details = parseNotificationDetails(item);
 
-    // Dynamic styling based on verification stage
+    // Dynamic styling based on stage
     let badgeBg = '#EFF6FF';
     let badgeColor = colors.primary;
-    let badgeIcon: keyof typeof Ionicons.glyphMap = 'shield-checkmark';
+    let badgeIcon: keyof typeof Ionicons.glyphMap = 'notifications-outline';
 
     if (details.stage === 'po_generated') {
       badgeBg = '#F3E8FF';
-      badgeColor = '#7C3AED'; // Purple
+      badgeColor = '#7C3AED';
       badgeIcon = 'receipt-outline';
     } else if (details.stage === 'gate_verified') {
       badgeBg = '#ECFDF5';
-      badgeColor = '#059669'; // Emerald
+      badgeColor = '#059669';
       badgeIcon = 'checkmark-circle';
-    } else if (details.stage === 'supervisor_verified') {
-      badgeBg = '#EFF6FF';
-      badgeColor = '#2563EB'; // Blue
+    } else if (details.stage === 'store_verified') {
+      badgeBg = '#DBEAFE';
+      badgeColor = '#1D4ED8';
       badgeIcon = 'cube';
+    } else if (details.stage === 'supervisor_verified') {
+      badgeBg = '#DCFCE7';
+      badgeColor = '#15803D';
+      badgeIcon = 'shield-checkmark';
     } else if (details.stage === 'escalated') {
       badgeBg = '#FEF2F2';
-      badgeColor = '#DC2626'; // Red/Warning
+      badgeColor = '#DC2626';
       badgeIcon = 'alert-circle';
     }
+
+    const docTypeStyles =
+      details.docType === 'RGP'
+        ? { bg: '#FEF3C7', text: '#B45309' }
+        : details.docType === 'ZIP'
+        ? { bg: '#E0E7FF', text: '#4338CA' }
+        : details.docType === 'DORI'
+        ? { bg: '#FCE7F3', text: '#BE185D' }
+        : { bg: '#DBEAFE', text: '#1D4ED8' };
 
     return (
       <Card
@@ -362,19 +394,21 @@ export const AlertsScreen: React.FC = () => {
           },
         ]}
       >
-        {/* Top Row: Verification Stage Badge + Relative Time + Delete Icon */}
+        {/* Top Row: PO / RGP / DORI / ZIP Badge + Number + Time + Delete */}
         <View style={styles.cardTopRow}>
           <Pressable
-            style={styles.badgeGroup}
+            style={[styles.badgeGroup, { flex: 1, paddingRight: 8 }]}
             onPress={() => handleItemPress(item)}
           >
             {isUnread && <View style={[styles.unreadDot, { backgroundColor: badgeColor }]} />}
-            <View style={[styles.stageBadge, { backgroundColor: badgeBg }]}>
-              <Ionicons name={badgeIcon} size={12} color={badgeColor} style={{ marginRight: 4 }} />
-              <Text style={[styles.stageBadgeText, { color: badgeColor }]}>
-                {details.stageLabel}
+            <View style={[styles.docTypePill, { backgroundColor: docTypeStyles.bg }]}>
+              <Text style={[styles.docTypePillText, { color: docTypeStyles.text }]}>
+                {details.docType}
               </Text>
             </View>
+            <Text style={[styles.docNumberTitle, { color: colors.text }]} numberOfLines={1}>
+              {details.docNumber}
+            </Text>
           </Pressable>
 
           <View style={styles.timeGroup}>
@@ -393,82 +427,52 @@ export const AlertsScreen: React.FC = () => {
           </View>
         </View>
 
-        {/* Clickable Card Body: Navigate to Lot or Workflow Tracker */}
+        {/* Clickable Body: Small Important Status Pills + Concise Summary */}
         <Pressable
           onPress={() => handleItemPress(item)}
           style={styles.cardBodyPressable}
         >
-          {/* Material Name: Clean, Bold, Professional */}
-          <Text
-            numberOfLines={2}
-            style={[
-              styles.materialName,
-              {
-                color: colors.text,
-                fontSize: typography.fontSize.sm,
-                fontFamily: typography.fontFamily.semiBold,
-              },
-            ]}
-          >
-            {details.materialName}
-          </Text>
-
-          {/* Detailed Message Text / Notes */}
-          {!!item.message && (
-            <Text
-              style={{
-                fontSize: 12,
-                color: colors.textSecondary,
-                lineHeight: 16,
-                marginTop: 2,
-                marginBottom: 6,
-              }}
-              numberOfLines={3}
-            >
-              {item.message}
-            </Text>
-          )}
-
-          {/* Structured Chips Row: PO No | RGP No | Material Quantity */}
           <View style={styles.chipsRow}>
-            <View style={[styles.chip, { backgroundColor: colors.surfaceSubtle }]}>
-              <Ionicons name="document-text-outline" size={11} color={colors.primary} style={{ marginRight: 3 }} />
-              <Text style={[styles.chipText, { color: colors.text }]}>
-                <Text style={styles.chipLabel}>PO: </Text>{details.poNumber}
+            <View style={[styles.stageBadge, { backgroundColor: badgeBg }]}>
+              <Ionicons name={badgeIcon} size={12} color={badgeColor} style={{ marginRight: 4 }} />
+              <Text style={[styles.stageBadgeText, { color: badgeColor }]}>
+                {details.stageLabel}
               </Text>
             </View>
 
-            <View style={[styles.chip, { backgroundColor: '#F1F5F9' }]}>
-              <Ionicons name="pricetag-outline" size={11} color="#64748B" style={{ marginRight: 3 }} />
-              <Text style={[styles.chipText, { color: '#334155' }]}>
-                <Text style={styles.chipLabel}>RGP: </Text>{details.rgpNumber}
-              </Text>
-            </View>
-
-            <View style={[styles.chip, { backgroundColor: '#F0FDF4' }]}>
-              <Ionicons name="cube-outline" size={11} color="#16A34A" style={{ marginRight: 3 }} />
-              <Text style={[styles.chipText, { color: '#15803D' }]}>
-                <Text style={styles.chipLabel}>Qty: </Text>{details.quantity}
-              </Text>
-            </View>
-          </View>
-
-          {/* Footer: Verifier Name & Action Shortcut */}
-          <View style={styles.cardFooter}>
             {details.verifierName ? (
-              <View style={styles.verifierGroup}>
+              <View style={[styles.chip, { backgroundColor: isDark ? '#1E293B' : '#F1F5F9' }]}>
                 <Ionicons name="person-outline" size={11} color={colors.textSecondary} style={{ marginRight: 3 }} />
-                <Text numberOfLines={1} style={[styles.verifierText, { color: colors.textSecondary }]}>
+                <Text style={[styles.chipText, { color: colors.text }]}>
                   {details.verifierName}
                 </Text>
               </View>
-            ) : (
-              <View />
-            )}
+            ) : null}
+
+            {details.quantity ? (
+              <View style={[styles.chip, { backgroundColor: '#F0FDF4' }]}>
+                <Ionicons name="cube-outline" size={11} color="#16A34A" style={{ marginRight: 3 }} />
+                <Text style={[styles.chipText, { color: '#15803D' }]}>
+                  {details.quantity}
+                </Text>
+              </View>
+            ) : null}
+          </View>
+
+          <View style={styles.cardFooter}>
+            <Text
+              numberOfLines={1}
+              style={[
+                styles.summaryLine,
+                { color: colors.textSecondary },
+              ]}
+            >
+              {details.summaryText}
+            </Text>
 
             <View style={styles.viewTimelineRow}>
               <Text style={[styles.viewTimelineText, { color: colors.primary }]}>
-                View lot timeline
+                Details
               </Text>
               <Ionicons name="chevron-forward" size={12} color={colors.primary} />
             </View>
@@ -521,6 +525,24 @@ export const AlertsScreen: React.FC = () => {
             {data?.unread ? `${data.unread} unread alerts` : 'All caught up'}
           </Text>
         </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Notification Settings"
+          onPress={() => navigation.navigate('NotificationSettings')}
+          hitSlop={10}
+          style={{
+            width: 36,
+            height: 36,
+            borderRadius: 10,
+            backgroundColor: colors.surfaceSubtle,
+            borderWidth: 1,
+            borderColor: colors.border,
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <Ionicons name="settings-outline" size={18} color={colors.primary} />
+        </Pressable>
       </View>
 
       {/* Top action bar */}
@@ -530,19 +552,6 @@ export const AlertsScreen: React.FC = () => {
         </Text>
 
         <View style={styles.topRightActions}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Notification Settings"
-            onPress={() => navigation.navigate('NotificationSettings')}
-            hitSlop={8}
-            style={styles.actionBtn}
-          >
-            <Ionicons name="settings-outline" size={14} color={colors.primary} />
-            <Text style={[styles.actionBtnText, { color: colors.primary }]}>
-              Settings
-            </Text>
-          </Pressable>
-
           {!!data?.unread && (
             <Pressable
               accessibilityRole="button"
@@ -780,6 +789,28 @@ const styles = StyleSheet.create({
     height: 7,
     borderRadius: 4,
     marginRight: 6,
+  },
+  docTypePill: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 6,
+    marginRight: 7,
+  },
+  docTypePillText: {
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.4,
+  },
+  docNumberTitle: {
+    fontSize: 15,
+    fontWeight: '800',
+    flexShrink: 1,
+  },
+  summaryLine: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '500',
+    marginRight: 8,
   },
   stageBadge: {
     flexDirection: 'row',
