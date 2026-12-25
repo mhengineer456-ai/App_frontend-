@@ -32,6 +32,7 @@ import { PoSearchMatch, RgpSearchMatch } from '../../api/types';
 import { useToast } from '../../components/Toast';
 import { BackButton } from '../../components/BackButton';
 import { Scan3DLoader } from '../../components/Scan3DLoader';
+import { ScanStatusModal, ScanStatusDialogData } from '../../components/ScanStatusModal';
 
 import { useAuthStore } from '../../store/authStore';
 import { useTrackingStore } from '../../store/trackingStore';
@@ -57,6 +58,7 @@ export const ScannerScreen: React.FC = () => {
   const [hasScanned, setHasScanned] = useState(false);
   const [isVerifyingScan, setIsVerifyingScan] = useState(false);
   const [verifyingCode, setVerifyingCode] = useState<string | null>(null);
+  const [scanStatusDialog, setScanStatusDialog] = useState<ScanStatusDialogData | null>(null);
 
   useEffect(() => {
     const unsubscribe = navigation.addListener('focus', () => {
@@ -334,27 +336,16 @@ export const ScannerScreen: React.FC = () => {
           Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
         } catch {}
 
-        Alert.alert(
-          'ALREADY RECEIVED & SCANNED',
-          `Material ${displayLot} (${lookupResult.materialName || 'Complete Material'}) has ALREADY BEEN COMPLETELY RECEIVED and verified.\n\nStatus: FULL RECEIVED & CLOSED\nVerified By: ${inspector}\n\nNo further scans are allowed for this order.`,
-          [
-            {
-              text: 'OK',
-              style: 'cancel',
-              onPress: () => {
-                setHasScanned(false);
-              },
-            },
-            {
-              text: 'View Workflow Tracker',
-              onPress: () => {
-                setHasScanned(false);
-                setManualModalVisible(false);
-                navigation.navigate('WorkflowTracker', { poOrRgp: displayLot });
-              },
-            },
-          ]
-        );
+        setScanStatusDialog({
+          variant: 'already_completed',
+          title: 'Already Received & Closed',
+          docNumber: displayLot,
+          materialName: lookupResult.materialName || null,
+          personLabel: 'Verified By',
+          personName: inspector,
+          statusLabel: 'Full Received & Closed',
+          message: 'This order has already been completely received and verified. No further scans are needed.',
+        });
         setIsVerifyingScan(false);
         return;
       }
@@ -363,26 +354,19 @@ export const ScannerScreen: React.FC = () => {
       if (user?.role === 'gate' && lookupResult?.exists) {
         const lastScan = lookupResult.gateInwardScan;
         if (lastScan && lookupResult.currentStage === 'AT_GATE' && lastScan.status === 'completed') {
-          Alert.alert(
-            'ALREADY SCANNED AT GATE',
-            `PO ${cleanCode} was already scanned Complete at Gate by ${lastScan.scannedByName || 'Gate Officer'}.\n\nAwaiting Store collection before any further scans.`,
-            [
-              {
-                text: 'OK',
-                style: 'cancel',
-                onPress: () => {
-                  setHasScanned(false);
-                },
-              },
-              {
-                text: 'View Tracker',
-                onPress: () => {
-                  setHasScanned(false);
-                  navigation.navigate('WorkflowTracker', { poOrRgp: cleanCode });
-                },
-              },
-            ]
-          );
+          try {
+            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+          } catch {}
+          setScanStatusDialog({
+            variant: 'gate_already_scanned',
+            title: 'Already Scanned at Gate',
+            docNumber: lookupResult.poNumber || lookupResult.rgpNumber || cleanCode,
+            materialName: lookupResult.materialName || null,
+            personLabel: 'Gate Scanned By',
+            personName: lastScan.scannedByName || 'Gate Officer',
+            statusLabel: 'At Gate · Awaiting Store',
+            message: 'Gate inward scan is already complete. Awaiting Store collection before any further scans.',
+          });
           setIsVerifyingScan(false);
           return;
         }
@@ -1036,6 +1020,19 @@ export const ScannerScreen: React.FC = () => {
 
       {renderManualModal()}
       <Scan3DLoader visible={isVerifyingScan} code={verifyingCode} />
+      <ScanStatusModal
+        data={scanStatusDialog}
+        onClose={() => {
+          setScanStatusDialog(null);
+          setHasScanned(false);
+        }}
+        onViewTracker={(docNumber) => {
+          setScanStatusDialog(null);
+          setHasScanned(false);
+          setManualModalVisible(false);
+          navigation.navigate('WorkflowTracker', { poOrRgp: docNumber, fromAlarm: true });
+        }}
+      />
     </View>
   );
 };
