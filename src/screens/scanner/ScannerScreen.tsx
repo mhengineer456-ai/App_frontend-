@@ -31,6 +31,7 @@ import { materialsApi, posApi, rgpsApi } from '../../api/endpoints';
 import { PoSearchMatch, RgpSearchMatch } from '../../api/types';
 import { useToast } from '../../components/Toast';
 import { BackButton } from '../../components/BackButton';
+import { Scan3DLoader } from '../../components/Scan3DLoader';
 
 import { useAuthStore } from '../../store/authStore';
 import { useTrackingStore } from '../../store/trackingStore';
@@ -55,6 +56,7 @@ export const ScannerScreen: React.FC = () => {
   const queryClient = useQueryClient();
   const [hasScanned, setHasScanned] = useState(false);
   const [isVerifyingScan, setIsVerifyingScan] = useState(false);
+  const [verifyingCode, setVerifyingCode] = useState<string | null>(null);
 
   useEffect(() => {
     const unsubscribe = navigation.addListener('focus', () => {
@@ -284,6 +286,7 @@ export const ScannerScreen: React.FC = () => {
    */
   const verifyAndProceedToScan = async (cleanCode: string) => {
     if (isVerifyingScan || hasScanned) return;
+    setVerifyingCode(cleanCode);
     setIsVerifyingScan(true);
 
     // Immediate tactile feedback so Gate officer knows barcode was captured
@@ -419,6 +422,7 @@ export const ScannerScreen: React.FC = () => {
       });
     } finally {
       setIsVerifyingScan(false);
+      setVerifyingCode(null);
     }
   };
 
@@ -1031,6 +1035,7 @@ export const ScannerScreen: React.FC = () => {
       </View>
 
       {renderManualModal()}
+      <Scan3DLoader visible={isVerifyingScan} code={verifyingCode} />
     </View>
   );
 };
