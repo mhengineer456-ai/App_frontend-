@@ -394,7 +394,7 @@ export const ProfileScreen: React.FC = () => {
               <Ionicons name="mail-outline" size={16} color={colors.textSecondary} />
               <Text style={[styles.detailKey, { color: colors.textSecondary }]}>Email</Text>
             </View>
-            <Text style={[styles.detailVal, { color: colors.text }]}>
+            <Text style={[styles.detailVal, { color: colors.text }]} numberOfLines={1}>
               {user?.email || '-'}
             </Text>
           </View>
@@ -405,7 +405,7 @@ export const ProfileScreen: React.FC = () => {
               <Ionicons name="shield-checkmark-outline" size={16} color={roleThemeColor} />
               <Text style={[styles.detailKey, { color: colors.textSecondary }]}>Assigned Role</Text>
             </View>
-            <View style={styles.roleValueBadge}>
+            <View style={[styles.roleValueBadge, { backgroundColor: `${roleThemeColor}18` }]}>
               <Text style={[styles.roleValueText, { color: roleThemeColor }]}>
                 {roleDisplay}
               </Text>
@@ -418,7 +418,7 @@ export const ProfileScreen: React.FC = () => {
               <Ionicons name="location-outline" size={16} color={colors.textSecondary} />
               <Text style={[styles.detailKey, { color: colors.textSecondary }]}>Gate / Station</Text>
             </View>
-            <Text style={[styles.detailVal, { color: colors.text, fontWeight: '600' }]}>
+            <Text style={[styles.detailVal, { color: colors.text, fontWeight: '600' }]} numberOfLines={1}>
               {stationDisplay}
             </Text>
           </View>
@@ -507,95 +507,112 @@ export const ProfileScreen: React.FC = () => {
         </Card>
       )}
 
-      {/* 3b. Admin Quick Controls (Component Lots & Alarm Stop) */}
+      {/* 3b. Unified Admin Tools Card */}
       {isAdmin && (
         <>
-          <Pressable
-            onPress={() => navigation.navigate('ScansTab')}
-            style={[
-              styles.adminBannerCard,
-              {
-                backgroundColor: isDark ? '#1E293B' : '#EFF6FF',
-                borderColor: isDark ? '#3B82F6' : '#BFDBFE',
-              },
-            ]}
-          >
-            <View style={styles.adminBannerIcon}>
-              <Ionicons name="layers" size={20} color="#2563EB" />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={[styles.adminBannerTitle, { color: colors.text }]}>
-                Component Lots & Details
-              </Text>
-              <Text style={[styles.adminBannerSubtitle, { color: colors.textSecondary }]}>
-                Accessories, POs, pieces, supervisor verification & aging
+          <Card padding={16} style={styles.sectionCard}>
+            <View style={styles.sectionHeaderRow}>
+              <Ionicons name="briefcase-outline" size={20} color={colors.primary} />
+              <Text
+                style={[
+                  styles.sectionTitle,
+                  {
+                    color: colors.text,
+                    fontSize: typography.fontSize.base,
+                    fontFamily: typography.fontFamily.semiBold,
+                  },
+                ]}
+              >
+                Admin Tools
               </Text>
             </View>
-            <View style={styles.adminBannerAction}>
-              <Text style={styles.adminBannerActionText}>View</Text>
-              <Ionicons name="chevron-forward" size={14} color="#2563EB" />
-            </View>
-          </Pressable>
 
-          <Pressable
-            onPress={() => setCompareModalVisible(true)}
-            style={[
-              styles.adminBannerCard,
-              {
-                backgroundColor: isDark ? 'rgba(245, 158, 11, 0.14)' : '#FFFBEB',
-                borderColor: isDark ? '#F59E0B' : '#FDE68A',
-              },
-            ]}
-          >
-            <View style={[styles.adminBannerIcon, { backgroundColor: 'rgba(245, 158, 11, 0.16)' }]}>
-              <Ionicons name="git-compare" size={20} color="#D97706" />
+            <View style={[styles.detailBox, { backgroundColor: colors.surfaceSubtle, borderColor: colors.border }]}>
+              <Pressable
+                onPress={() => navigation.navigate('ScansTab')}
+                style={({ pressed }) => [
+                  styles.adminToolRow,
+                  { borderBottomColor: colors.border, opacity: pressed ? 0.7 : 1 },
+                ]}
+              >
+                <View style={[styles.adminToolIcon, { backgroundColor: isDark ? 'rgba(37, 99, 235, 0.2)' : '#DBEAFE' }]}>
+                  <Ionicons name="layers-outline" size={18} color="#2563EB" />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.adminToolTitle, { color: colors.text }]}>Component Lots & Details</Text>
+                  <Text style={[styles.adminToolSub, { color: colors.textSecondary }]} numberOfLines={1}>
+                    View POs, accessories, pieces & aging
+                  </Text>
+                </View>
+                <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} />
+              </Pressable>
+
+              <Pressable
+                onPress={() => setCompareModalVisible(true)}
+                style={({ pressed }) => [
+                  styles.adminToolRow,
+                  { borderBottomColor: colors.border, opacity: pressed ? 0.7 : 1 },
+                ]}
+              >
+                <View style={[styles.adminToolIcon, { backgroundColor: isDark ? 'rgba(245, 158, 11, 0.2)' : '#FEF3C7' }]}>
+                  <Ionicons name="git-compare-outline" size={18} color="#D97706" />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.adminToolTitle, { color: colors.text }]}>Google Sheet vs MySQL Compare</Text>
+                  <Text style={[styles.adminToolSub, { color: colors.textSecondary }]} numberOfLines={1}>
+                    Check & sync missing Gate/Store scans
+                  </Text>
+                </View>
+                <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} />
+              </Pressable>
+
+              <Pressable
+                onPress={() => {
+                  setNamesModalVisible(true);
+                  loadOperatorNames();
+                }}
+                style={({ pressed }) => [
+                  styles.adminToolRow,
+                  { borderBottomColor: colors.border, opacity: pressed ? 0.7 : 1 },
+                ]}
+              >
+                <View style={[styles.adminToolIcon, { backgroundColor: isDark ? 'rgba(124, 58, 237, 0.2)' : '#EDE9FE' }]}>
+                  <Ionicons name="people-outline" size={18} color="#7C3AED" />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.adminToolTitle, { color: colors.text }]}>Gate / Operator Name Settings</Text>
+                  <Text style={[styles.adminToolSub, { color: colors.textSecondary }]} numberOfLines={1}>
+                    Manage typing name suggestions
+                  </Text>
+                </View>
+                <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} />
+              </Pressable>
+
+              <Pressable
+                onPress={() => setCloseModalVisible(true)}
+                style={({ pressed }) => [
+                  styles.adminToolRow,
+                  { borderBottomWidth: 0, opacity: pressed ? 0.7 : 1 },
+                ]}
+              >
+                <View style={[styles.adminToolIcon, { backgroundColor: isDark ? 'rgba(22, 163, 74, 0.2)' : '#DCFCE7' }]}>
+                  <Ionicons name="checkmark-done-circle-outline" size={18} color="#16A34A" />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.adminToolTitle, { color: colors.text }]}>Close PO / ZIP / DORI / RGP</Text>
+                  <Text style={[styles.adminToolSub, { color: colors.textSecondary }]} numberOfLines={1}>
+                    Mark missing scans complete in one tap
+                  </Text>
+                </View>
+                <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} />
+              </Pressable>
             </View>
-            <View style={{ flex: 1 }}>
-              <Text style={[styles.adminBannerTitle, { color: colors.text }]}>
-                Google Sheet vs MySQL Compare
-              </Text>
-              <Text style={[styles.adminBannerSubtitle, { color: colors.textSecondary }]}>
-                Check which Gate/Store scans updated in Sheet & sync missing ones
-              </Text>
-            </View>
-            <View style={[styles.adminBannerAction, { backgroundColor: '#D97706' }]}>
-              <Text style={[styles.adminBannerActionText, { color: '#FFFFFF' }]}>Compare</Text>
-            </View>
-          </Pressable>
+          </Card>
 
           <SheetCompareModal
             visible={compareModalVisible}
             onClose={() => setCompareModalVisible(false)}
           />
-
-          <Pressable
-            onPress={() => {
-              setNamesModalVisible(true);
-              loadOperatorNames();
-            }}
-            style={[
-              styles.adminBannerCard,
-              {
-                backgroundColor: isDark ? 'rgba(124, 58, 237, 0.14)' : '#F5F3FF',
-                borderColor: isDark ? '#8B5CF6' : '#DDD6FE',
-              },
-            ]}
-          >
-            <View style={[styles.adminBannerIcon, { backgroundColor: 'rgba(124, 58, 237, 0.16)' }]}>
-              <Ionicons name="people" size={20} color="#7C3AED" />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={[styles.adminBannerTitle, { color: colors.text }]}>
-                Gate / Operator Name Settings
-              </Text>
-              <Text style={[styles.adminBannerSubtitle, { color: colors.textSecondary }]}>
-                Add names (e.g. Surender) — recommended only while typing
-              </Text>
-            </View>
-            <View style={[styles.adminBannerAction, { backgroundColor: '#7C3AED' }]}>
-              <Text style={[styles.adminBannerActionText, { color: '#FFFFFF' }]}>Manage</Text>
-            </View>
-          </Pressable>
 
           {/* Modal: Gate / Operator Name Suggestions */}
           <Modal
@@ -698,32 +715,6 @@ export const ProfileScreen: React.FC = () => {
               </View>
             </View>
           </Modal>
-
-          <Pressable
-            onPress={() => setCloseModalVisible(true)}
-            style={[
-              styles.adminBannerCard,
-              {
-                backgroundColor: isDark ? 'rgba(22, 163, 74, 0.14)' : '#F0FDF4',
-                borderColor: isDark ? '#16A34A' : '#BBF7D0',
-              },
-            ]}
-          >
-            <View style={[styles.adminBannerIcon, { backgroundColor: 'rgba(22, 163, 74, 0.15)' }]}>
-              <Ionicons name="checkmark-done-circle" size={20} color="#16A34A" />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={[styles.adminBannerTitle, { color: colors.text }]}>
-                Close PO / ZIP / DORI / RGP
-              </Text>
-              <Text style={[styles.adminBannerSubtitle, { color: colors.textSecondary }]}>
-                Mark all missing scans complete and close any order in one tap
-              </Text>
-            </View>
-            <View style={[styles.adminBannerAction, { backgroundColor: '#16A34A' }]}>
-              <Text style={[styles.adminBannerActionText, { color: '#FFFFFF' }]}>Close Order</Text>
-            </View>
-          </Pressable>
 
           {/* Modal: Admin Force Close PO / ZIP / DORI / RGP */}
           <Modal
@@ -1277,24 +1268,28 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     paddingHorizontal: 14,
     borderBottomWidth: 1,
+    gap: 12,
   },
   detailKeyRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+    flexShrink: 0,
   },
   detailKey: {
     fontSize: 13,
     fontWeight: '500',
   },
   detailVal: {
+    flex: 1,
+    textAlign: 'right',
     fontSize: 14,
     fontWeight: '600',
   },
   roleValueBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 8,
   },
   roleValueText: {
     fontSize: 13,
@@ -1302,18 +1297,43 @@ const styles = StyleSheet.create({
   },
   panelSwitcherRow: {
     flexDirection: 'row',
-    gap: 8,
+    gap: 10,
     flexWrap: 'wrap',
     marginTop: 4,
   },
   panelChip: {
+    width: '48%',
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 8,
+    justifyContent: 'center',
+    paddingVertical: 10,
     paddingHorizontal: 12,
-    borderRadius: 10,
+    borderRadius: 12,
     borderWidth: 1,
-    gap: 5,
+    gap: 6,
+  },
+  adminToolRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    borderBottomWidth: 1,
+    gap: 12,
+  },
+  adminToolIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  adminToolTitle: {
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  adminToolSub: {
+    fontSize: 12,
+    marginTop: 1,
   },
   panelChipActiveGate: {
     backgroundColor: '#ECFDF5',
