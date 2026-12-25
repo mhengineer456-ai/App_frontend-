@@ -223,61 +223,81 @@ export async function getPushToken(): Promise<string | null> {
  * and handles notification taps & interactive actions (OPEN PO, STOP).
  */
 export function initOneSignal(onNotificationClick?: (lotNumber?: string) => void): void {
-  setupAndroidNotificationChannel().catch(() => {});
+  if (Platform.OS === 'web') return;
 
-  // 1. Confirm DELIVERED state to backend when notification is received on device
-  Notifications.addNotificationReceivedListener((notification) => {
-    const data = notification.request.content.data as any;
-    const eventId = data?.eventId;
-    const targetPo = data?.poNumber || data?.lotNumber;
+  try {
+    setupAndroidNotificationChannel().catch(() => {});
 
-    if (eventId || targetPo) {
-      notificationsApi.markAlarmDelivered({ eventId, poNumber: targetPo }).catch(() => {});
+    // 1. Confirm DELIVERED state to backend when notification is received on device
+    if (typeof Notifications?.addNotificationReceivedListener === 'function') {
+      Notifications.addNotificationReceivedListener((notification) => {
+        try {
+          const data = notification.request.content.data as any;
+          const eventId = data?.eventId;
+          const targetPo = data?.poNumber || data?.lotNumber;
+
+          if (eventId || targetPo) {
+            notificationsApi.markAlarmDelivered({ eventId, poNumber: targetPo }).catch(() => {});
+          }
+
+          // 60-Second Auto-Expiry: automatically dismiss notification after 60s
+          const notifId = notification.request.identifier;
+          setTimeout(() => {
+            if (typeof Notifications?.dismissNotificationAsync === 'function') {
+              Notifications.dismissNotificationAsync(notifId).catch(() => {});
+            }
+          }, 60000);
+        } catch {}
+      });
     }
 
-    // 60-Second Auto-Expiry: automatically dismiss notification after 60s
-    const notifId = notification.request.identifier;
-    setTimeout(() => {
-      Notifications.dismissNotificationAsync(notifId).catch(() => {});
-    }, 60000);
-  });
+    // 2. Handle Action Buttons (STOP, OPEN PO) & Notification Taps
+    if (typeof Notifications?.addNotificationResponseReceivedListener === 'function') {
+      Notifications.addNotificationResponseReceivedListener((response) => {
+        try {
+          const actionId = response.actionIdentifier;
+          const notifData = response.notification.request.content.data as {
+            lotNumber?: string;
+            poNumber?: string;
+            eventId?: string;
+            type?: string;
+          } | undefined;
 
-  // 2. Handle Action Buttons (STOP, OPEN PO) & Notification Taps
-  Notifications.addNotificationResponseReceivedListener((response) => {
-    const actionId = response.actionIdentifier;
-    const notifData = response.notification.request.content.data as {
-      lotNumber?: string;
-      poNumber?: string;
-      eventId?: string;
-      type?: string;
-    } | undefined;
+          const targetPo = notifData?.poNumber || notifData?.lotNumber;
+          const eventId = notifData?.eventId;
 
-    const targetPo = notifData?.poNumber || notifData?.lotNumber;
-    const eventId = notifData?.eventId;
+          // A. STOP Button: Immediately stop ringing & vibration without opening the app
+          if (actionId === 'STOP_ALARM' || actionId === 'STOP') {
+            console.log('[NotificationAction] 🛑 User tapped STOP on notification banner');
+            stopRepeatingAlertSound();
+            if (typeof Notifications?.dismissNotificationAsync === 'function') {
+              Notifications.dismissNotificationAsync(response.notification.request.identifier).catch(() => {});
+            }
+            if (eventId || targetPo) {
+              notificationsApi.stopAlarm({ eventId, poNumber: targetPo }).catch(() => {});
+            }
+            return;
+          }
 
-    // A. STOP Button: Immediately stop ringing & vibration without opening the app
-    if (actionId === 'STOP_ALARM' || actionId === 'STOP') {
-      console.log('[NotificationAction] 🛑 User tapped STOP on notification banner');
-      stopRepeatingAlertSound();
-      Notifications.dismissNotificationAsync(response.notification.request.identifier).catch(() => {});
-      if (eventId || targetPo) {
-        notificationsApi.stopAlarm({ eventId, poNumber: targetPo }).catch(() => {});
-      }
-      return;
+          // B. OPEN PO Button or Banner Tap: Stop ringing & open exact PO detail screen
+          console.log('[NotificationAction] 📂 User tapped OPEN PO:', targetPo);
+          stopRepeatingAlertSound();
+          if (typeof Notifications?.dismissNotificationAsync === 'function') {
+            Notifications.dismissNotificationAsync(response.notification.request.identifier).catch(() => {});
+          }
+          if (eventId || targetPo) {
+            notificationsApi.openAlarm({ eventId, poNumber: targetPo }).catch(() => {});
+          }
+
+          if (onNotificationClick) {
+            onNotificationClick(targetPo);
+          }
+        } catch {}
+      });
     }
-
-    // B. OPEN PO Button or Banner Tap: Stop ringing & open exact PO detail screen
-    console.log('[NotificationAction] 📂 User tapped OPEN PO:', targetPo);
-    stopRepeatingAlertSound();
-    Notifications.dismissNotificationAsync(response.notification.request.identifier).catch(() => {});
-    if (eventId || targetPo) {
-      notificationsApi.openAlarm({ eventId, poNumber: targetPo }).catch(() => {});
-    }
-
-    if (onNotificationClick) {
-      onNotificationClick(targetPo);
-    }
-  });
+  } catch (e) {
+    console.warn('[Push] initOneSignal skipped:', e);
+  }
 }
 
 /**

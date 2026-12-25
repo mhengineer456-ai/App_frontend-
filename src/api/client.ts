@@ -177,7 +177,7 @@ apiClient.interceptors.response.use(
         const response = await axios.post<AuthResponse>(
           `${getActiveBaseUrl()}/auth/refresh`,
           { refreshToken: storedRefreshToken },
-          { headers: { 'Content-Type': 'application/json' } }
+          { headers: { 'Content-Type': 'application/json' }, timeout: 30000 }
         );
 
         const { accessToken, refreshToken: newRefreshToken } = response.data;
@@ -192,10 +192,16 @@ apiClient.interceptors.response.use(
         isRefreshing = false;
 
         return apiClient(originalRequest);
-      } catch (refreshErr) {
+      } catch (refreshErr: any) {
         processQueue(refreshErr, null);
         isRefreshing = false;
-        notifyAuthFailure();
+        const refreshStatus = refreshErr?.response?.status;
+        const isMissingToken = refreshErr?.message === 'No refresh token available';
+        // Only log out if server explicitly rejected refresh token (401/403) or no refresh token exists;
+        // never log out on temporary network/timeout/5xx errors.
+        if (isMissingToken || refreshStatus === 401 || refreshStatus === 403) {
+          notifyAuthFailure();
+        }
         return Promise.reject(refreshErr);
       }
     }
