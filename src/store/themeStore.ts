@@ -1,6 +1,6 @@
 import { create } from 'zustand';
-import * as SecureStore from 'expo-secure-store';
 import { Appearance } from 'react-native';
+import { readStorageItem, writeStorageItem } from '../api/tokenStorage';
 
 export type ThemeMode = 'system' | 'light' | 'dark';
 
@@ -20,7 +20,7 @@ export const useThemeStore = create<ThemeState>((set) => ({
   setMode: async (mode: ThemeMode) => {
     set({ mode });
     try {
-      await SecureStore.setItemAsync(THEME_KEY, mode);
+      await writeStorageItem(THEME_KEY, mode);
     } catch {
       // ignore storage error
     }
@@ -28,7 +28,7 @@ export const useThemeStore = create<ThemeState>((set) => ({
 
   initTheme: async () => {
     try {
-      const saved = await SecureStore.getItemAsync(THEME_KEY);
+      const saved = await readStorageItem(THEME_KEY);
       if (saved === 'light' || saved === 'dark' || saved === 'system') {
         set({ mode: saved });
       } else {

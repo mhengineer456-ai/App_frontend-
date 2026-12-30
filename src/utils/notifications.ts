@@ -1,15 +1,17 @@
 import * as Notifications from 'expo-notifications';
 import Constants from 'expo-constants';
-import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 import { User } from '../api/types';
 import { notificationsApi } from '../api/endpoints';
+import { readStorageItem, writeStorageItem, removeStorageItem } from '../api/tokenStorage';
 import { stopRepeatingAlertSound } from './alertAudio';
 
 let activeAuthUser: User | null = null;
+let webNotificationClickHandler: ((lotNumber?: string) => void) | undefined;
 
-// Configure heads-up display and alarm sound ONLY when a user is logged in and targeted
-Notifications.setNotificationHandler({
+// Configure heads-up display and alarm sound ONLY on native when a user is logged in and targeted
+if (Platform.OS !== 'web') {
+  Notifications.setNotificationHandler({
   handleNotification: async (notification) => {
     if (!activeAuthUser?.id) {
       return {
@@ -65,6 +67,37 @@ Notifications.setNotificationHandler({
     };
   },
 });
+}
+
+/**
+ * Show a browser desktop notification on Web when permission is granted.
+ */
+export function showWebNotification(
+  title: string,
+  body: string,
+  lotNumber?: string
+): void {
+  if (Platform.OS !== 'web' || typeof window === 'undefined' || !('Notification' in window)) {
+    return;
+  }
+  if (Notification.permission !== 'granted') return;
+  try {
+    const notif = new Notification(title, {
+      body,
+      tag: lotNumber ? `materialscan-${lotNumber}` : 'materialscan-alert',
+      requireInteraction: true,
+    });
+    notif.onclick = () => {
+      try {
+        window.focus();
+        notif.close();
+        if (webNotificationClickHandler) {
+          webNotificationClickHandler(lotNumber);
+        }
+      } catch {}
+    };
+  } catch {}
+}
 
 /**
  * Configure high-priority Android Notification Channels and Interactive Action Categories.
@@ -223,6 +256,7 @@ export async function getPushToken(): Promise<string | null> {
  * and handles notification taps & interactive actions (OPEN PO, STOP).
  */
 export function initOneSignal(onNotificationClick?: (lotNumber?: string) => void): void {
+  webNotificationClickHandler = onNotificationClick;
   if (Platform.OS === 'web') return;
 
   try {
@@ -311,26 +345,34 @@ export async function syncOneSignalUser(user: User | null): Promise<void> {
   activeAuthUser = user;
   if (!user) {
     stopRepeatingAlertSound();
-    if (typeof Notifications?.dismissAllNotificationsAsync === 'function') {
+    if (Platform.OS !== 'web' && typeof Notifications?.dismissAllNotificationsAsync === 'function') {
       Notifications.dismissAllNotificationsAsync().catch(() => {});
     }
     try {
       await notificationsApi.unregisterFcmToken();
-      await SecureStore.deleteItemAsync(PENDING_UNREGISTER_KEY).catch(() => {});
+      await removeStorageItem(PENDING_UNREGISTER_KEY).catch(() => {});
     } catch {
-      const saved = await SecureStore.getItemAsync(REGISTERED_TOKENS_KEY).catch(() => null);
+      const saved = await readStorageItem(REGISTERED_TOKENS_KEY).catch(() => null);
       if (saved) {
-        await SecureStore.setItemAsync(PENDING_UNREGISTER_KEY, saved).catch(() => {});
+        await writeStorageItem(PENDING_UNREGISTER_KEY, saved).catch(() => {});
       }
+    }
+    return;
+  }
+
+  // On Web, use browser Notification API permissions instead of native FCM/Expo push tokens
+  if (Platform.OS === 'web') {
+    if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default') {
+      Notification.requestPermission().catch(() => {});
     }
     return;
   }
 
   // Flush any pending unregister from an earlier offline logout
   try {
-    const pendingRaw = await SecureStore.getItemAsync(PENDING_UNREGISTER_KEY);
+    const pendingRaw = await readStorageItem(PENDING_UNREGISTER_KEY);
     if (pendingRaw) {
-      await SecureStore.deleteItemAsync(PENDING_UNREGISTER_KEY).catch(() => {});
+      await removeStorageItem(PENDING_UNREGISTER_KEY).catch(() => {});
     }
   } catch {}
 
@@ -362,7 +404,7 @@ export async function syncOneSignalUser(user: User | null): Promise<void> {
     }
 
     if (collectedTokens.length > 0) {
-      await SecureStore.setItemAsync(REGISTERED_TOKENS_KEY, JSON.stringify(collectedTokens)).catch(() => {});
+      await writeStorageItem(REGISTERED_TOKENS_KEY, JSON.stringify(collectedTokens)).catch(() => {});
     }
   } catch (error) {
     console.warn('[Push] Failed to sync push token with server:', error);

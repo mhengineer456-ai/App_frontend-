@@ -1,7 +1,14 @@
 import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
 import Constants from 'expo-constants';
-import * as SecureStore from 'expo-secure-store';
-import { getStoredAccessToken, getStoredRefreshToken, setStoredTokens, notifyAuthFailure } from './tokenStorage';
+import { Platform } from 'react-native';
+import {
+  getStoredAccessToken,
+  getStoredRefreshToken,
+  setStoredTokens,
+  notifyAuthFailure,
+  readStorageItem,
+  writeStorageItem,
+} from './tokenStorage';
 import { ApiErrorPayload, AuthResponse } from './types';
 
 export const PRODUCTION_URL = 'https://po-tracking-app.onrender.com';
@@ -19,7 +26,16 @@ export function resolveDefaultBaseUrl(): string {
     return PRODUCTION_URL;
   }
 
-  // 3. Auto-detect host IP from Expo Metro bundler connection during local development
+  // 3. On local web dev, default to local backend
+  if (
+    Platform.OS === 'web' &&
+    typeof window !== 'undefined' &&
+    (window.location?.hostname === 'localhost' || window.location?.hostname === '127.0.0.1')
+  ) {
+    return 'http://localhost:3000';
+  }
+
+  // 4. Auto-detect host IP from Expo Metro bundler connection during local development
   const rawHost =
     Constants.expoConfig?.hostUri ||
     (Constants as any).manifest2?.extra?.expoGo?.debuggerHost ||
@@ -51,7 +67,7 @@ export const apiClient = axios.create({
 export function setCustomBaseUrl(url: string) {
   const clean = url.replace(/\/+$/, '');
   apiClient.defaults.baseURL = clean;
-  SecureStore.setItemAsync(CUSTOM_URL_KEY, clean).catch(() => {});
+  writeStorageItem(CUSTOM_URL_KEY, clean).catch(() => {});
 }
 
 export function resetToLatestIp(): string {
@@ -65,7 +81,7 @@ export function getActiveBaseUrl(): string {
 }
 
 // Auto-load saved custom URL on app boot with automatic stale IP migration
-SecureStore.getItemAsync(CUSTOM_URL_KEY)
+readStorageItem(CUSTOM_URL_KEY)
   .then((saved) => {
     if (saved && saved.startsWith('http')) {
       const cleanSaved = saved.replace(/\/+$/, '');
@@ -78,7 +94,7 @@ SecureStore.getItemAsync(CUSTOM_URL_KEY)
       if (isLocalIp && (!__DEV__ || process.env.EXPO_PUBLIC_API_URL)) {
         const prod = resolveDefaultBaseUrl();
         apiClient.defaults.baseURL = prod;
-        SecureStore.setItemAsync(CUSTOM_URL_KEY, prod).catch(() => {});
+        writeStorageItem(CUSTOM_URL_KEY, prod).catch(() => {});
         console.log('[API] Upgraded local IP to active backend:', prod);
       } else {
         apiClient.defaults.baseURL = cleanSaved;

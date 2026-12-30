@@ -23,7 +23,6 @@ import { useToast } from '../../components/Toast';
 import { NotificationBellButton } from '../../components/NotificationBellButton';
 import { BubbleLoading } from '../../components/BubbleLoading';
 import { generateScansReportHtml, downloadPdfReport } from '../../utils/pdfExport';
-import { formatDateSafe } from '../../utils/formatters';
 
 type UnifiedOrder = {
   id: string;
@@ -617,22 +616,18 @@ export const PoOrdersScreen: React.FC = () => {
             const badge = getBadgeStyle(item.type);
             const isClosed = item.currentStage === 'CLOSED' || item.status.toLowerCase().includes('close') || item.status.toLowerCase().includes('receiv');
             const isAtGate = item.currentStage === 'AT_GATE' || item.status.toLowerCase().includes('gate');
-            const cleanDesign =
-              item.designName &&
-              item.designName !== item.orderNumber &&
-              !item.designName.toLowerCase().startsWith('old po ')
-                ? item.designName
-                : null;
-            const formattedDate = item.date
-              ? formatDateSafe(item.date, 'dd MMM yyyy')
-              : '';
 
             return (
               <View style={[styles.orderCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-                {/* Top Badge Row: Type Badge on left, Status Pill on right (zero overlap) */}
+                {/* Header row: Type Badge + Order # + Status Pill */}
                 <View style={styles.cardHeader}>
-                  <View style={[styles.typeBadge, { backgroundColor: badge.bg, borderColor: badge.border }]}>
-                    <Text style={[styles.typeBadgeText, { color: badge.text }]}>{item.typeLabel}</Text>
+                  <View style={styles.cardHeaderLeft}>
+                    <View style={[styles.typeBadge, { backgroundColor: badge.bg, borderColor: badge.border }]}>
+                      <Text style={[styles.typeBadgeText, { color: badge.text }]}>{item.typeLabel}</Text>
+                    </View>
+                    <Text style={[styles.orderNum, { color: colors.text, fontFamily: typography.fontFamily.bold }]}>
+                      {item.orderNumber}
+                    </Text>
                   </View>
 
                   <View
@@ -650,7 +645,6 @@ export const PoOrdersScreen: React.FC = () => {
                     ]}
                   >
                     <Text
-                      numberOfLines={1}
                       style={[
                         styles.statusPillText,
                         {
@@ -663,15 +657,10 @@ export const PoOrdersScreen: React.FC = () => {
                   </View>
                 </View>
 
-                {/* Prominent Order Number + Optional Material / Design Name */}
-                <Text numberOfLines={1} style={[styles.orderNum, { color: colors.text, fontFamily: typography.fontFamily.bold }]}>
-                  {item.orderNumber}
+                {/* Material / Design Name */}
+                <Text numberOfLines={2} style={[styles.designTitle, { color: colors.text }]}>
+                  {item.designName}
                 </Text>
-                {cleanDesign ? (
-                  <Text numberOfLines={2} style={[styles.designTitle, { color: colors.textSecondary }]}>
-                    {cleanDesign}
-                  </Text>
-                ) : null}
 
                 {/* Details Grid */}
                 <View style={[styles.metaGrid, { backgroundColor: colors.surfaceSubtle }]}>
@@ -707,11 +696,15 @@ export const PoOrdersScreen: React.FC = () => {
                     </View>
                   ) : null}
 
-                  {formattedDate ? (
+                  {item.date ? (
                     <View style={styles.metaRow}>
                       <Text style={[styles.metaLabel, { color: colors.textSecondary }]}>Date / Entry:</Text>
                       <Text style={[styles.metaValue, { color: colors.textSecondary }]}>
-                        {formattedDate}
+                        {new Date(item.date).toLocaleDateString('en-IN', {
+                          day: '2-digit',
+                          month: 'short',
+                          year: 'numeric',
+                        })}
                       </Text>
                     </View>
                   ) : null}
@@ -721,7 +714,7 @@ export const PoOrdersScreen: React.FC = () => {
                 <View style={[styles.cardFooter, { borderTopColor: colors.border }]}>
                   <Pressable
                     onPress={() => {
-                      navigation.navigate('WorkflowTracker', { poOrRgp: item.orderNumber, fromAlarm: true });
+                      navigation.navigate('WorkflowTracker', { poOrRgp: item.orderNumber });
                     }}
                     style={[styles.trackBtn, { borderColor: colors.primary }]}
                   >
@@ -1128,8 +1121,7 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
   orderNum: {
-    fontSize: 17,
-    marginBottom: 4,
+    fontSize: 15,
   },
   statusPill: {
     paddingHorizontal: 8,

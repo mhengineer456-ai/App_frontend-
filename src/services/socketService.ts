@@ -1,7 +1,6 @@
 import { io, Socket } from 'socket.io-client';
-import * as SecureStore from 'expo-secure-store';
 import { getActiveBaseUrl } from '../api/client';
-import { getStoredAccessToken } from '../api/tokenStorage';
+import { getStoredAccessToken, readStorageItem, writeStorageItem } from '../api/tokenStorage';
 import { RealtimeScanNotification, NotificationStatusChange } from '../api/types';
 import { notificationsApi } from '../api/endpoints';
 
@@ -54,7 +53,7 @@ class SocketService {
   public setActiveUser(user: { id: number; role: string; name?: string } | null): void {
     this.activeUser = user ? { id: user.id, role: user.role, name: user.name } : null;
     if (user?.id) {
-      SecureStore.getItemAsync(`materialscan_last_sync_${user.id}`)
+      readStorageItem(`materialscan_last_sync_${user.id}`)
         .then((saved) => {
           if (saved) this.lastSyncTime = saved;
           else this.lastSyncTime = new Date().toISOString();
@@ -66,7 +65,7 @@ class SocketService {
   private persistSyncTime(ts: string): void {
     this.lastSyncTime = ts;
     if (this.activeUser?.id) {
-      SecureStore.setItemAsync(`materialscan_last_sync_${this.activeUser.id}`, ts).catch(() => {});
+      writeStorageItem(`materialscan_last_sync_${this.activeUser.id}`, ts).catch(() => {});
     }
   }
 

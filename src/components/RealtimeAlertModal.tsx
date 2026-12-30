@@ -26,6 +26,7 @@ import {
 } from '../utils/alertAudio';
 import { useAuthStore } from '../store/authStore';
 import { BubbleLoading } from './BubbleLoading';
+import { showWebNotification } from '../utils/notifications';
 
 export const RealtimeAlertModal: React.FC = () => {
   const user = useAuthStore((s) => s.user);
@@ -174,6 +175,15 @@ export const RealtimeAlertModal: React.FC = () => {
         supplierName: notif.supplierName,
         scannerName: notif.scannerName,
       });
+
+      if (Platform.OS === 'web') {
+        const poRef = notif.poNumber || notif.billNumber;
+        showWebNotification(
+          notif.title || (poRef ? `MaterialScan Alert: ${poRef}` : 'MaterialScan Alert'),
+          notif.message || `New update from ${notif.scannerName || 'system'}`,
+          poRef
+        );
+      }
     });
 
     // 2. Listen for remote stop signal (when another device or action stops alarm)
