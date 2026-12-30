@@ -11,14 +11,26 @@ import {
 } from './tokenStorage';
 import { ApiErrorPayload, AuthResponse } from './types';
 
-export const PRODUCTION_URL = 'https://po-tracking-app.onrender.com';
+export const PRODUCTION_URL = 'https://app-backend-production-8659c151.up.railway.app';
 export const LATEST_PC_IP = PRODUCTION_URL;
 const CUSTOM_URL_KEY = 'materialscan_custom_server_url';
+
+export function normalizeBaseUrl(raw: string): string {
+  const trimmed = raw.trim().replace(/\/+$/, '');
+  if (!trimmed) return PRODUCTION_URL;
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  const isLocal =
+    trimmed.startsWith('localhost') ||
+    trimmed.startsWith('127.0.0.1') ||
+    trimmed.startsWith('10.') ||
+    trimmed.startsWith('192.168.');
+  return `${isLocal ? 'http' : 'https'}://${trimmed}`;
+}
 
 export function resolveDefaultBaseUrl(): string {
   // 1. Explicit environment variable set at build/runtime
   if (process.env.EXPO_PUBLIC_API_URL) {
-    return process.env.EXPO_PUBLIC_API_URL.replace(/\/+$/, '');
+    return normalizeBaseUrl(process.env.EXPO_PUBLIC_API_URL);
   }
 
   // 2. In production standalone app, default to Render cloud server
@@ -65,7 +77,7 @@ export const apiClient = axios.create({
 });
 
 export function setCustomBaseUrl(url: string) {
-  const clean = url.replace(/\/+$/, '');
+  const clean = normalizeBaseUrl(url);
   apiClient.defaults.baseURL = clean;
   writeStorageItem(CUSTOM_URL_KEY, clean).catch(() => {});
 }
@@ -83,8 +95,8 @@ export function getActiveBaseUrl(): string {
 // Auto-load saved custom URL on app boot with automatic stale IP migration
 readStorageItem(CUSTOM_URL_KEY)
   .then((saved) => {
-    if (saved && saved.startsWith('http')) {
-      const cleanSaved = saved.replace(/\/+$/, '');
+    if (saved && saved.trim()) {
+      const cleanSaved = normalizeBaseUrl(saved);
       const isLocalIp =
         cleanSaved.includes('192.168.') ||
         cleanSaved.includes('10.0.2.2') ||
